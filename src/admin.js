@@ -5,6 +5,22 @@
 
 import { leaders, defaultStats } from './data.js';
 
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function readLocal(key, fallback) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || 'null');
+    return value ?? fallback;
+  } catch { return fallback; }
+}
+
+function asList(value) {
+  if (Array.isArray(value)) return value;
+  return value && typeof value === 'object' ? Object.values(value) : [];
+}
+
 export class AdminEngine {
   constructor(audioEngine, rosterRef) {
     this.audio = audioEngine;
@@ -73,8 +89,9 @@ export class AdminEngine {
     if (this.panelBox) this.panelBox.style.display = 'block';
     this._loadStats();
     this._renderOfficers();
-    this._renderDuty();
+    this._loadDuty();
     this._loadActivityFeed();
+    window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'activityFeed' } }));
     const cnt = document.getElementById('cms-player-count');
     if (cnt) cnt.textContent = this.roster.players.length;
   }
@@ -88,13 +105,18 @@ export class AdminEngine {
     } catch (error) {
       if (this.errTxt) {
         this.errTxt.style.display = 'block';
-        this.errTxt.textContent = '❌ Wrong email or password.';
+        const code = error?.code || '';
+        this.errTxt.textContent = code === 'k500/unavailable' || code === 'auth/network-request-failed'
+          ? '❌ Could not reach the sign-in service. Check your connection and try again.'
+          : code === 'auth/too-many-requests'
+            ? '❌ Too many attempts. Please wait a few minutes and try again.'
+            : '❌ Wrong email or password.';
       }
     }
   }
 
   _loadStats() {
-    const s = window.firebaseData?.read?.('stats') || JSON.parse(localStorage.getItem('k500_custom_stats') || JSON.stringify(defaultStats));
+    const s = window.firebaseData?.read?.('stats') || readLocal('k500_custom_stats', defaultStats);
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
     set('edit-stat-power', s.power ?? defaultStats.power);
     set('edit-stat-kills', s.kills ?? 0);
@@ -106,7 +128,7 @@ export class AdminEngine {
     const get = id => parseInt(document.getElementById(id)?.value) || 0;
     const stats = {
       power: get('edit-stat-power') || defaultStats.power,
-      kills: get('edit-stat-kills') || 0,
+      kills: get('edit-stat-kills'),
       alliances: get('edit-stat-alliances') || defaultStats.alliances,
       days: get('edit-stat-days') || defaultStats.days
     };
@@ -122,23 +144,23 @@ export class AdminEngine {
   _renderOfficers() {
     const container = document.getElementById('officers-editor-list');
     if (!container) return;
-    const saved = Array.isArray(window.firebaseData?.read?.('councilOfficers')) ? window.firebaseData.read('councilOfficers') : (JSON.parse(localStorage.getItem('k500_officers') || JSON.stringify(leaders)) || []);
+    const saved = Array.isArray(window.firebaseData?.read?.('councilOfficers')) ? window.firebaseData.read('councilOfficers') : asList(readLocal('k500_officers', leaders));
     const slots = Array.from({ length: 8 }, (_, i) => saved[i] || { name: '', role: '', alliance: 'xHTx', photo: '', desc: '' });
     container.innerHTML = slots.map((o, i) => `
       <div class="officer-edit-item glass-card" style="margin-bottom:12px;padding:14px">
         <h4 style="color:var(--gold);margin-bottom:8px">Officer Slot #${i + 1}</h4>
         <div class="form-row">
-          <input type="text" id="off-name-${i}" value="${o.name || ''}" placeholder="Officer Name">
-          <input type="text" id="off-role-${i}" value="${o.role || ''}" placeholder="Title/Role">
-          <input type="text" id="off-ally-${i}" value="${o.alliance || 'xHTx'}" placeholder="Alliance Tag">
+          <input type="text" id="off-name-${i}" value="${esc(o.name)}" placeholder="Officer Name">
+          <input type="text" id="off-role-${i}" value="${esc(o.role)}" placeholder="Title/Role">
+          <input type="text" id="off-ally-${i}" value="${esc(o.alliance || 'xHTx')}" placeholder="Alliance Tag">
         </div>
         <div class="form-group" style="margin-top:8px">
           <label style="font-size:0.8rem;color:var(--text-muted)">Photo URL</label>
-          <input type="text" id="off-photo-${i}" value="${o.photo || ''}" placeholder="https://...">
+          <input type="text" id="off-photo-${i}" value="${esc(o.photo)}" placeholder="https://...">
         </div>
         <div class="form-group">
           <label style="font-size:0.8rem;color:var(--text-muted)">Short Bio</label>
-          <input type="text" id="off-desc-${i}" value="${o.desc || ''}" placeholder="Short description">
+          <input type="text" id="off-desc-${i}" value="${esc(o.desc)}" placeholder="Short description">
         </div>
       </div>`).join('');
   }
@@ -191,7 +213,7 @@ export class AdminEngine {
   }
 
   _loadActivityFeed() {
-    const items = Array.isArray(window.firebaseData?.read?.('activityFeed')) ? window.firebaseData.read('activityFeed') : JSON.parse(localStorage.getItem('k500_activity_feed') || '[]');
+    const items = this._feedItems();
     const preview = document.getElementById('activity-feed-preview');
     if (!preview) return;
     if (!items.length) {
@@ -202,10 +224,10 @@ export class AdminEngine {
       <div class="feed-preview-item" style="background:rgba(0,0,0,0.3);padding:12px;border-radius:6px;margin-bottom:8px;border-left:3px solid var(--gold)">
         <div style="display:flex;justify-content:space-between;align-items:start;gap:8px">
           <div style="flex:1">
-            <div style="font-size:1.4rem;margin-bottom:4px">${item.icon || '⚔️'}</div>
-            <h4 style="color:var(--gold-light);margin-bottom:4px">${item.title || 'War Activity'}</h4>
-            <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:4px">${item.text || ''}</p>
-            <span style="font-size:0.75rem;color:var(--text-muted)">${item.time || 'Just now'}</span>
+            <div style="font-size:1.4rem;margin-bottom:4px">${esc(item.icon || '⚔️')}</div>
+            <h4 style="color:var(--gold-light);margin-bottom:4px">${esc(item.title || 'War Activity')}</h4>
+            <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:4px">${esc(item.text)}</p>
+            <span style="font-size:0.75rem;color:var(--text-muted)">${esc(item.time || 'Just now')}</span>
           </div>
           <button class="btn-gold-sm" style="padding:4px 8px;font-size:0.7rem" onclick="window.adminEngine._deleteActivityItem(${idx})">Remove</button>
         </div>
@@ -223,7 +245,7 @@ export class AdminEngine {
       this._toast('❌ Add at least one feed entry.');
       return;
     }
-    const merged = [...items, ...((Array.isArray(window.firebaseData?.read?.('activityFeed')) ? window.firebaseData.read('activityFeed') : JSON.parse(localStorage.getItem('k500_activity_feed') || '[]')) || [])].slice(0, 20);
+    const merged = [...items, ...this._feedItems()].slice(0, 20);
     localStorage.setItem('k500_activity_feed', JSON.stringify(merged));
     if (window.firebaseData?.writeSection) {
       window.firebaseData.writeSection('activityFeed', merged).catch(error => {
@@ -232,19 +254,25 @@ export class AdminEngine {
     }
     if (editor) editor.value = '';
     this._loadActivityFeed();
+    window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'activityFeed' } }));
     this._toast('✅ Activity entry added!');
     this.audio?.playClick();
-    if (window._currentPage === 'home') window.navigateSPA('home');
+  }
+
+  _feedItems() {
+    const fromFirebase = window.firebaseData?.read?.('activityFeed');
+    return [...asList(fromFirebase ?? readLocal('k500_activity_feed', []))];
   }
 
   _deleteActivityItem(idx) {
-    const items = Array.isArray(window.firebaseData?.read?.('activityFeed')) ? [...window.firebaseData.read('activityFeed')] : JSON.parse(localStorage.getItem('k500_activity_feed') || '[]');
+    const items = this._feedItems();
     items.splice(idx, 1);
     localStorage.setItem('k500_activity_feed', JSON.stringify(items));
     if (window.firebaseData?.writeSection) {
       window.firebaseData.writeSection('activityFeed', items).catch(() => {});
     }
     this._loadActivityFeed();
+    window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'activityFeed' } }));
     this._toast('✅ Entry removed!');
     this.audio?.playClick();
   }
@@ -257,13 +285,27 @@ export class AdminEngine {
         window.firebaseData.writeSection('activityFeed', empty).catch(() => {});
       }
       this._loadActivityFeed();
+    window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'activityFeed' } }));
       this._toast('✅ Feed cleared!');
       this.audio?.playClick();
     }
   }
 
+  async _loadDuty() {
+    const tbody = document.getElementById('admin-duty-tbody');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">Loading applications…</td></tr>';
+    try {
+      this._dutyLog = await window.firebaseApplications.list();
+    } catch (error) {
+      console.error('[Kingdom 500 Admin] could not load applications', error);
+      this._dutyLog = asList(readLocal('k500_duty_log', []));
+      this._toast('❌ Could not load applications from Firebase. Showing this browser only.');
+    }
+    this._renderDuty();
+  }
+
   _renderDuty() {
-    const log = JSON.parse(localStorage.getItem('k500_duty_log') || '[]');
+    const log = this._dutyLog || asList(readLocal('k500_duty_log', []));
     const cnt = document.getElementById('duty-count');
     if (cnt) cnt.textContent = log.length;
     const tbody = document.getElementById('admin-duty-tbody');
@@ -274,23 +316,23 @@ export class AdminEngine {
     }
     tbody.innerHTML = log.map(r => `
       <tr>
-        <td><strong style="color:var(--gold-light)">${r.name}</strong></td>
-        <td style="color:var(--text-muted)">${r.id || '-'}</td>
-        <td>${r.currentKingdom || r.kingdom || '-'}</td>
+        <td><strong style="color:var(--gold-light)">${esc(r.name)}</strong></td>
+        <td style="color:var(--text-muted)">${esc(r.id || '-')}</td>
+        <td>${esc(r.currentKingdom || r.kingdom || '-')}</td>
         <td style="color:var(--gold)">${this.roster.formatNumber(r.power)}</td>
-        <td>${r.notes || '-'}</td>
-        <td style="font-size:0.8rem;color:var(--text-muted)">${r.registeredAt || 'Just now'}</td>
+        <td>${esc(r.notes || '-')}</td>
+        <td style="font-size:0.8rem;color:var(--text-muted)">${esc(r.registeredAt || 'Just now')}</td>
       </tr>`).join('');
   }
 
   _exportCSV() {
-    const log = JSON.parse(localStorage.getItem('k500_duty_log') || '[]');
+    const log = this._dutyLog || asList(readLocal('k500_duty_log', []));
     if (!log.length) {
       this._toast('❌ No duty entries to export!');
       return;
     }
     const hdr = ['In-Game Name', 'Player ID', 'Current Kingdom', 'Might', 'Notes', 'Registration Time'];
-    const rows = log.map(r => [r.name, r.id || '', r.currentKingdom || r.kingdom || '', r.power, r.notes || '', r.registeredAt || ''].map(v => `"${v}"`));
+    const rows = log.map(r => [r.name, r.id || '', r.currentKingdom || r.kingdom || '', r.power, r.notes || '', r.registeredAt || ''].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`));
     const csv = 'data:text/csv;charset=utf-8,' + encodeURIComponent([hdr.join(','), ...rows.map(r => r.join(','))].join('\n'));
     const a = Object.assign(document.createElement('a'), { href: csv, download: `K500_Duty_${new Date().toISOString().slice(0, 10)}.csv` });
     document.body.appendChild(a); a.click(); a.remove();

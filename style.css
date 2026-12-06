@@ -97,3 +97,25 @@ input::placeholder,textarea::placeholder { color:var(--muted); }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; } }
 @media (max-width:900px) { .nav-container { padding:0 14px; } .nav-links { width:100%; justify-content:center; } .nav-actions { width:100%; justify-content:space-between; } .two-col-section { grid-template-columns:1fr; } }
 @media (max-width:520px) { .nav-actions { flex-wrap:wrap; gap:8px; } .btn-icon { white-space:nowrap; } .hero { padding-bottom:40px; } .hero-btn-group { flex-direction:column; } .hero-btn-group>* { width:100%; } .portal-grid,.cards-grid,.leadership-grid-8,.stats-grid { grid-template-columns:1fr; } .roster-controls,.filter-group,.form-row { flex-direction:column; } }
+
+/* ---- Functional rules (visibility & layout the scripts depend on; not theme styling) ---- */
+.modal-overlay { display:none; align-items:center; justify-content:center; }
+.modal-overlay.active { display:flex; }
+.modal-card { position:relative; }
+.modal-close-btn { position:absolute; z-index:1; cursor:pointer; }
+.modal-header { padding-right:52px; }
+.admin-form-box { flex-direction:column; gap:10px; }
+.admin-tabs { display:flex; flex-wrap:wrap; gap:6px; }
+.cms-tab-content { display:none; }
+.cms-tab-content.active { display:block; }
+#activity-feed-editor { width:100%; min-height:120px; resize:vertical; }
+.chat-input-form { display:flex; flex-wrap:wrap; gap:8px; }
+.chat-input-form input { flex:1 1 140px; min-width:0; }
+.chat-msg-text { overflow-wrap:anywhere; }
+.status-indicator { display:inline-flex; align-items:center; gap:6px; }
+.table-container { overflow-x:auto; }
+@media (max-width:900px) {
+  .nav-container { flex-wrap:wrap; justify-content:space-between; padding-block:8px; }
+  .nav-actions { width:auto; }
+  .nav-links { order:3; width:100%; flex-direction:row; }
+}

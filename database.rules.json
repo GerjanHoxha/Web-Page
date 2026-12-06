@@ -1,0 +1,38 @@
+{
+  "rules": {
+    "siteData": {
+      ".read": true,
+      ".write": "auth != null && auth.uid === 'REPLACE_WITH_ADMIN_UID'"
+    },
+    "chat": {
+      "messages": {
+        ".read": true,
+        ".indexOn": ["ts"],
+        "$id": {
+          ".write": "auth != null && (!data.exists() || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
+          ".validate": "newData.hasChildren(['nick', 'text', 'ts', 'uid']) && newData.child('uid').val() === auth.uid && newData.child('ts').val() === now",
+          "nick": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+          "text": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200" },
+          "ts": { ".validate": "newData.isNumber()" },
+          "uid": { ".validate": "newData.isString()" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "applications": {
+      ".read": "auth != null && auth.uid === 'REPLACE_WITH_ADMIN_UID'",
+      "$id": {
+        ".write": "auth != null && (!data.exists() || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
+        ".validate": "newData.hasChildren(['name', 'currentKingdom', 'ts'])",
+        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
+        "id": { ".validate": "newData.isString() && newData.val().length <= 16" },
+        "currentKingdom": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+        "power": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "notes": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "registeredAt": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "ts": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

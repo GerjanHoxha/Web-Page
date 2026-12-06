@@ -1,27 +1,51 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
-import { getAuth, onAuthStateChanged, signInAnonymously, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { getDatabase, ref, onValue, set, push } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js';
 import { firebaseConfig } from './firebase-config.js';
 
-const app = initializeApp(firebaseConfig);
-const db = getDatabase(app);
-const auth = getAuth(app);
+// Firebase is loaded lazily from gstatic. If that CDN is blocked (ad blockers, school or office
+// networks), the rest of the site keeps working from the local cache instead of going blank.
+const SDK = 'https://www.gstatic.com/firebasejs/11.10.0';
+let db = null;
+let fb = null;
+
+const sdkReady = (async () => {
+  try {
+    const [appMod, authMod, dbMod] = await Promise.all([
+      import(/* @vite-ignore */ `${SDK}/firebase-app.js`),
+      import(/* @vite-ignore */ `${SDK}/firebase-auth.js`),
+      import(/* @vite-ignore */ `${SDK}/firebase-database.js`)
+    ]);
+    const app = appMod.initializeApp(firebaseConfig);
+    fb = { ...authMod, ...dbMod, auth: authMod.getAuth(app) };
+    db = dbMod.getDatabase(app);
+    return true;
+  } catch (error) {
+    console.error('[Kingdom 500 Firebase] SDK failed to load; using local data only.', error);
+    return false;
+  }
+})();
 
 // Every visitor gets an anonymous Firebase identity so security rules can tell "a visitor" from "nobody".
-const authReady = new Promise(resolve => {
-  const stop = onAuthStateChanged(auth, user => {
-    if (user) { stop(); resolve(user); return; }
-    signInAnonymously(auth).catch(error => { console.error('[Kingdom 500 Firebase] anonymous sign-in failed', error); resolve(null); });
+const authReady = sdkReady.then(ok => {
+  if (!ok) return null;
+  return new Promise(resolve => {
+    const stop = fb.onAuthStateChanged(fb.auth, user => {
+      if (user) { stop(); resolve(user); return; }
+      fb.signInAnonymously(fb.auth).catch(error => { console.error('[Kingdom 500 Firebase] anonymous sign-in failed', error); resolve(null); });
+    });
   });
 });
 
 window.firebaseAuth = {
   ready: authReady,
-  // Admin login: real Firebase email + password (replaces the client-side passcode).
+  // Admin login: real Firebase email + password.
   login: async (email, password) => {
-    await signInWithEmailAndPassword(auth, email, password);
+    if (!(await sdkReady)) throw Object.assign(new Error('Firebase is unavailable.'), { code: 'k500/unavailable' });
+    await fb.signInWithEmailAndPassword(fb.auth, email, password);
   },
-  logout: async () => { await signOut(auth); await signInAnonymously(auth); }
+  logout: async () => {
+    if (!(await sdkReady)) return;
+    await fb.signOut(fb.auth);
+    await fb.signInAnonymously(fb.auth);
+  }
 };
 
 const state = {
@@ -61,12 +85,6 @@ function safeJson(value) {
   try { return JSON.parse(value); } catch { return null; }
 }
 
-function toArray(value) {
-  if (Array.isArray(value)) return value;
-  if (!value || typeof value !== 'object') return [];
-  return Object.values(value);
-}
-
 function logError(message, error) {
   console.error('[Kingdom 500 Firebase]', message, error);
 }
@@ -80,7 +98,7 @@ function seedIfMissing(section, currentValue) {
   const fallback = defaultSections[section];
   if (typeof fallback === 'undefined') return false;
   if (db) {
-    set(ref(db, `siteData/${section}`), fallback)
+    fb.set(fb.ref(db, `siteData/${section}`), fallback)
       .then(() => {
         state[section] = fallback;
         const localKey = sectionKeys[section];
@@ -100,8 +118,8 @@ function cacheFromLocal(section, value) {
 
 function listen(section) {
   if (!db) return;
-  const dbRef = ref(db, `siteData/${section}`);
-  onValue(dbRef, snapshot => {
+  const dbRef = fb.ref(db, `siteData/${section}`);
+  fb.onValue(dbRef, snapshot => {
     const raw = snapshot.exists() ? snapshot.val() : null;
     const next = raw === null || raw === undefined ? null : raw;
     state[section] = next;
@@ -115,34 +133,31 @@ function listen(section) {
   }, error => logError(`Firebase listener failed for ${section}`, error));
 }
 
-listen('councilOfficers');
-listen('warriors');
-listen('dutyLog');
-listen('activityFeed');
-listen('stats');
+sdkReady.then(ok => {
+  if (!ok) return;
+  ['councilOfficers', 'warriors', 'dutyLog', 'activityFeed', 'stats'].forEach(listen);
+});
 
 window.firebaseData = {
   state,
   write: async (path, value) => {
+    await sdkReady;
     if (!db) throw new Error('Firebase is unavailable.');
     if (value === null || value === undefined || (typeof value === 'string' && !value.trim())) {
       throw new Error('Empty values are not allowed. Use a real value or delete via admin control.');
     }
     await authReady;
-    await set(ref(db, path), value);
+    await fb.set(fb.ref(db, path), value);
     return value;
   },
   writeSection: async (section, value) => {
-    if (!db) {
-      const localKey = sectionKeys[section];
-      if (localKey) localStorage.setItem(localKey, JSON.stringify(value));
-      return value;
-    }
-    await authReady;
-    await set(ref(db, `siteData/${section}`), value);
+    // Update the in-memory copy first so the page shows the change immediately.
     state[section] = value;
     cacheFromLocal(section, value);
     announce(section);
+    if (!(await sdkReady)) return value;
+    await authReady;
+    await fb.set(fb.ref(db, `siteData/${section}`), value);
     return value;
   },
   read: (section) => {
@@ -155,33 +170,47 @@ window.firebaseData = {
   }
 };
 
-window.addEventListener('DOMContentLoaded', () => {
-  const feed = document.getElementById('activity-feed');
-  if (!feed) return;
-  const renderActivityFeed = () => {
-    const items = toArray(window.firebaseData?.read('activityFeed') || []);
-    if (!items.length) {
-      feed.innerHTML = '<p style="margin:auto;color:var(--text-muted);text-align:center;">No activity yet</p>';
-      return;
-    }
-    feed.innerHTML = items.map(item => `
-      <div class="feed-item">
-        <div class="feed-icon">${String(item.icon || '⚔️')}</div>
-        <div class="feed-content">
-          <h4>${String(item.title || 'War Activity')}</h4>
-          <p>${String(item.text || '')}</p>
-          <span class="feed-time">${String(item.time || 'Just now')}</span>
-        </div>
-      </div>
-    `).join('');
-  };
-  const hydrate = () => renderActivityFeed();
-  renderActivityFeed();
-  window.addEventListener('firebase-data-updated', event => {
-    if (event?.detail?.section === 'activityFeed') hydrate();
-  });
-});
+// ---- Live chat: shared by every visitor through chat/messages ----
+const CHAT_LIMIT = 50;
+window.firebaseChat = {
+  // Calls onMessages(list) with the latest messages, now and on every change.
+  // Returns false when Firebase is unavailable, so the page can fall back to local chat.
+  subscribe: async (onMessages) => {
+    if (!(await sdkReady)) return false;
+    await authReady;
+    const q = fb.query(fb.ref(db, 'chat/messages'), fb.orderByChild('ts'), fb.limitToLast(CHAT_LIMIT));
+    fb.onValue(q, snapshot => {
+      const list = [];
+      snapshot.forEach(child => { list.push({ id: child.key, ...child.val() }); });
+      onMessages(list);
+    }, error => logError('Chat listener failed', error));
+    return true;
+  },
+  send: async ({ nick, text }) => {
+    if (!(await sdkReady)) throw new Error('Firebase is unavailable.');
+    const user = await authReady;
+    await fb.push(fb.ref(db, 'chat/messages'), {
+      nick: String(nick).slice(0, 16),
+      text: String(text).slice(0, 200),
+      ts: fb.serverTimestamp(),
+      uid: user?.uid || ''
+    });
+  }
+};
 
-window.addEventListener('contact', () => {
-  // no-op: localStorage reads must not clear Firebase state
-});
+// ---- Migration applications: visitors can add one, only the admin can read them ----
+window.firebaseApplications = {
+  submit: async (entry) => {
+    if (!(await sdkReady)) throw new Error('Firebase is unavailable.');
+    await authReady;
+    await fb.push(fb.ref(db, 'applications'), { ...entry, ts: fb.serverTimestamp() });
+  },
+  // Admin only (the security rules refuse anyone else). Resolves to newest-first list.
+  list: async () => {
+    if (!(await sdkReady)) throw new Error('Firebase is unavailable.');
+    const snapshot = await fb.get(fb.ref(db, 'applications'));
+    const list = [];
+    snapshot.forEach(child => { list.push({ key: child.key, ...child.val() }); });
+    return list.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  }
+};
