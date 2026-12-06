@@ -252,6 +252,17 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 #site-audio { height: 40px; max-width: 100%; accent-color: var(--gold-deep); }
 .lnk-btn { padding: 8px 14px; font-size: .78rem; }
 
+/* Floating soundtrack button */
+.sound-toggle { position: fixed; right: 18px; bottom: 18px; z-index: 900; width: 56px; height: 56px; display: grid; place-items: center; cursor: pointer;
+  color: var(--gold); background: radial-gradient(circle at 35% 30%, var(--wood-light), var(--wood-dark)); border: 3px solid var(--bronze); border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--wood-dark), 0 8px 20px rgba(0,0,0,.6); transition: color .2s, box-shadow .2s; }
+.sound-toggle svg { width: 26px; height: 26px; }
+.sound-toggle .waves { display: none; } .sound-toggle .cross { display: block; }
+.sound-toggle.is-on { color: var(--gold-light); animation: horn-glow 1.6s ease-in-out infinite alternate; }
+.sound-toggle.is-on .waves { display: block; } .sound-toggle.is-on .cross { display: none; }
+.sound-toggle:hover { color: var(--gold-light); box-shadow: 0 0 0 3px var(--wood-dark), 0 0 22px rgba(255,150,40,.6); }
+@keyframes horn-glow { from { box-shadow: 0 0 0 3px var(--wood-dark), 0 0 8px rgba(255,150,40,.3); } to { box-shadow: 0 0 0 3px var(--wood-dark), 0 0 24px rgba(255,170,60,.8); } }
+
 /* ---------- Admin modal ---------- */
 .modal-overlay { position: fixed; inset: 0; z-index: 999; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(10,6,4,.85); backdrop-filter: blur(6px); }
 .modal-overlay.active { display: flex; }

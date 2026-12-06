@@ -35,6 +35,7 @@ window.addEventListener('firebase-data-updated', (event) => {
 document.addEventListener('DOMContentLoaded', () => {
   initSiteFx();
   audioEngine = new AudioEngine();
+  audioEngine.initSoundtrack();
   i18nEngine = new I18nEngine();
   adminEngine = new AdminEngine(audioEngine, { get players() { return players; }, formatNumber, savePlayers });
   window.adminEngine = adminEngine;
