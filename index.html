@@ -7,25 +7,17 @@
   <meta name="description" content="Kingdom 500 Viking Rise kingdom portal: statistics, leadership roster, active warriors, live alliance chat, player roll call, and KvK war hub.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=Outfit:wght@300;400;500;600;700&family=Pixelify+Sans:wght@400;500;600;700&family=Press+Start+2P&family=Bebas+Neue&family=Barlow:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="home.css">
-  <link rel="stylesheet" href="pixel-theme.css">
-  <link rel="stylesheet" href="src/fx.css">
-  <link rel="stylesheet" href="src/news.css">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Cinzel:wght@600;700;900&family=Alegreya+Sans:wght@400;500;700&family=Noto+Sans+Runic&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="src/theme.css">
 </head>
 <body>
-  <canvas id="bg-canvas"></canvas>
-  <canvas id="ember-canvas"></canvas>
-  <canvas id="lightning-canvas"></canvas>
-  <div id="dim-overlay"></div>
 
   <nav class="nav" id="top">
     <div class="nav-container">
-      <div class="logo" style="cursor:pointer;" id="logo-home">
-        <span class="brand-title">VIKING<small>RISE</small></span>
-        <span class="brand-sub">KINGDOM 500</span>
-      </div>
+      <button class="logo" type="button" id="logo-home" aria-label="Kingdom 500 home">
+        <svg class="logo-shield" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#7A1E14" stroke="#C9A24E" stroke-width="3"/><path d="M24 3v42M3 24h42" stroke="#E9D9B4" stroke-width="5"/><circle cx="24" cy="24" r="6" fill="#C9A24E" stroke="#3A2618" stroke-width="2"/></svg>
+        <span><span class="brand-title">Kingdom 500</span><span class="brand-sub">VIKING RISE</span></span>
+      </button>
       <div class="nav-links">
         <a href="#" class="nav-link active" data-page="home">HOME</a>
         <a href="#" class="nav-link" data-page="leadership">COUNCIL</a>
@@ -33,7 +25,7 @@
         <a href="#" class="nav-link" data-page="news">NEWS</a>
       </div>
       <div class="nav-actions">
-        <button id="admin-trigger" class="btn-outline-sm" type="button">🔒 <span>Admin</span></button>
+        <button id="admin-trigger" class="btn-outline-sm" type="button">Council Hall</button>
       </div>
     </div>
   </nav>
@@ -42,22 +34,23 @@
 
   <footer class="footer">
     <div class="footer-container">
-      <p>Kingdom 500 • One Family, One Kingdom, One Goal. Viking Rise Community Hub.</p>
+      <p>Kingdom 500 · One Family, One Kingdom, One Goal. Viking Rise community hub.</p>
+      <span class="footer-runes" aria-hidden="true">ᚲᛁᚾᚷᛞᛟᛗ ᚠᛁᚠ</span>
       <audio id="site-audio" controls preload="none">
         <source src="WhatsApp%20Audio%202026-11-08%20at%208.37.39%20PM.mpeg" type="audio/mpeg">
         Your browser does not support the audio element.
       </audio>
       <div class="footer-links">
-        <button id="footer-admin-btn" class="lnk-btn">🔒 Admin Portal</button>
+        <button id="footer-admin-btn" class="lnk-btn" type="button">Admin Portal</button>
       </div>
     </div>
   </footer>
 
   <div id="admin-modal" class="modal-overlay">
-    <div class="modal-card glass-card">
-      <button class="modal-close-btn" id="admin-close" type="button">&times;</button>
+    <div class="modal-card wood-panel">
+      <button class="modal-close-btn" id="admin-close" type="button" aria-label="Close">&times;</button>
       <div class="modal-header">
-        <h2>🔒 ADMIN PORTAL</h2>
+        <h2>Council Hall</h2>
         <p class="modal-sub">Sign in with your council account to update kingdom info and download logs.</p>
       </div>
 
