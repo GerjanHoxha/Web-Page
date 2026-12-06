@@ -5,7 +5,7 @@ export const defaultStats = {
   days: 485
 };
 
-export const SHARED_ACCESS_CODE = 'newarea500';
+export const SHARED_ACCESS_CODE = 'Varsity24.';
 
 export const leaders = [
   {
