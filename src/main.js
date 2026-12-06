@@ -13,7 +13,7 @@ import { startGalleryShow } from './gallery-show.js';
 import { renderWhySaga, initWhySaga } from './why-saga.js';
 import { scheduleDesignOffer } from './design-offer.js';
 import { renderOpinions, initOpinions } from './opinions.js';
-import { renderFeatures, renderExtrasShells, fillExtras, renderCommunityLinks } from './extras.js';
+import { renderFeatures, renderExtrasShells, renderHeroesSection, fillExtras, renderCommunityLinks } from './extras.js';
 
 const PLAYER_STORAGE_KEY = 'k500_players';
 const CHAT_STORAGE_KEY = 'k500_chat';
@@ -37,7 +37,7 @@ window.addEventListener('firebase-data-updated', (event) => {
   if (section === 'stats' && (window._currentPage === 'stats' || window._currentPage === 'home')) navigate(window._currentPage, { replace: true });
   if (section === 'activityFeed' && window._currentPage === 'home') renderActivityFeed();
   if (section === 'gallery' && window._currentPage === 'home') renderGallery();
-  if (section === 'extras') { if (window._currentPage === 'home') fillExtras(); else renderCommunityLinks(); }
+  if (section === 'extras') { if (window._currentPage === 'home' || window._currentPage === 'heroes') fillExtras(); else renderCommunityLinks(); }
 });
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -65,7 +65,7 @@ document.addEventListener('DOMContentLoaded', () => {
   scheduleDesignOffer();
 });
 
-const PAGES = ['home', 'why', 'stats', 'leadership', 'roster', 'news', 'apply'];
+const PAGES = ['home', 'why', 'heroes', 'stats', 'leadership', 'roster', 'news', 'apply'];
 
 function pageFromHash() {
   const page = location.hash.replace('#', '');
@@ -93,6 +93,7 @@ function navigate(page, { replace = false } = {}) {
   switch (page) {
     case 'home': content.innerHTML = renderHome(); afterHome(); break;
     case 'why': content.innerHTML = renderWhy(); initWhySaga(); break;
+    case 'heroes': content.innerHTML = renderHeroes(); fillExtras(); break;
     case 'stats': content.innerHTML = renderStats(); afterStats(); break;
     case 'leadership': content.innerHTML = renderLeadership(); afterLeadership(); break;
     case 'roster': content.innerHTML = renderRoster(); afterRoster(); break;
@@ -270,6 +271,8 @@ function renderActivityFeed() {
       </div>
     </div>`).join('');
 }
+
+function renderHeroes() { return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>HEROES OF THE KINGDOM</h1><p class="section-subtitle">The heroes Kingdom 500 fights with, and how the council builds them.</p></div>${renderHeroesSection()}</main>`; }
 
 function renderWhy() { return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>WHY 500? FAMILY MATTERS MOST</h1><p class="section-subtitle">Built on trust, active coordination, and commitment to every warrior in our realm.</p></div><section class="section saga-section">${renderWhySaga()}</section></main>`; }
 
