@@ -96,10 +96,12 @@ export function initWhySaga() {
   root.addEventListener('pointerdown', e => { sx = e.clientX; });
   root.addEventListener('pointerup', e => { if (sx !== null && Math.abs(e.clientX - sx) > 50) go(current + (e.clientX < sx ? 1 : -1), e.clientX < sx ? 1 : -1); sx = null; });
   const pause = v => root.classList.toggle('paused', v);
-  root.addEventListener('mouseenter', () => pause(true));
-  root.addEventListener('mouseleave', () => pause(false));
-  root.addEventListener('focusin', () => pause(true));
-  root.addEventListener('focusout', () => pause(false));
+  // Hold the slide while a mouse rests on it or a keyboard user is on its controls.
+  // A finger tap also fires mouse and focus events on phones; those must not freeze the slideshow.
+  root.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') pause(true); });
+  root.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') pause(false); });
+  root.addEventListener('focusin', e => { if (e.target.matches?.(':focus-visible')) pause(true); });
+  root.addEventListener('focusout', () => { if (!root.matches(':hover')) pause(false); });
   document.addEventListener('visibilitychange', () => pause(document.hidden));
 
   root.dataset.tone = slides[0].tone;

@@ -42,7 +42,8 @@ export class AudioEngine {
     if (!audio || this._track) return;
     this._track = audio;
     audio.loop = true;
-    audio.preload = 'auto';
+    // Nothing is downloaded until the soundtrack actually starts, so phones on mobile data load the page fast.
+    audio.preload = 'none';
     audio.volume = 0.6;
 
     const btn = document.createElement('button');

@@ -26,7 +26,7 @@ float noise(vec2 p) {
 }
 float fbm(vec2 p) {
   float v = 0.0, a = 0.5;
-  for (int i = 0; i < 6; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+  for (int i = 0; i < OCTAVES; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
   return v;
 }
 
@@ -108,7 +108,7 @@ void main() {
 
   // Driving rain: thin slanted streaks in three depths.
   float rain = 0.0;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < RAIN_LAYERS; i++) {
     float fi = float(i);
     float s = 70.0 + fi * 55.0;
     vec2 r = vec2(uv.x * aspect * s + uv.y * s * 0.35, uv.y * s * 0.12 + t * (9.0 + fi * 4.0));
@@ -126,7 +126,11 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+/** Phones and small tablets get a lighter storm: fewer cloud layers, lower resolution and 30 frames a second. */
+export const isLiteDevice = () => (window.matchMedia?.('(pointer: coarse)').matches ?? false) || window.innerWidth < 760;
+
 export function startStorm(canvas, { horizon = 0.42 } = {}) {
+  const lite = isLiteDevice();
   const gl = canvas?.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
   if (!gl) return null;
 
@@ -138,7 +142,7 @@ export function startStorm(canvas, { horizon = 0.42 } = {}) {
     return s;
   };
   const vs = shader(gl.VERTEX_SHADER, VERT);
-  const fs = shader(gl.FRAGMENT_SHADER, FRAG);
+  const fs = shader(gl.FRAGMENT_SHADER, (lite ? '#define OCTAVES 4\n#define RAIN_LAYERS 2\n' : '#define OCTAVES 6\n#define RAIN_LAYERS 3\n') + FRAG);
   if (!vs || !fs) return null;
   const prog = gl.createProgram();
   gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
@@ -155,15 +159,20 @@ export function startStorm(canvas, { horizon = 0.42 } = {}) {
   const uRes = u('uRes'), uTime = u('uTime'), uFlash = u('uFlash'), uFlashX = u('uFlashX'), uHorizon = u('uHorizon');
 
   // Render below full resolution: the scene is soft and this keeps phones cool.
-  const scale = Math.min(window.devicePixelRatio || 1, 1.5) * (window.innerWidth < 700 ? 0.5 : 0.65);
+  const scale = lite ? 0.5 : Math.min(window.devicePixelRatio || 1, 1.5) * 0.65;
+  const minFrame = lite ? 1000 / 30 - 2 : 0;
+  let lastDraw = 0;
   const resize = () => {
-    canvas.width = Math.max(1, Math.round(canvas.clientWidth * scale));
-    canvas.height = Math.max(1, Math.round(canvas.clientHeight * scale));
+    // Phones fire resize while the address bar slides; skip it when nothing changed.
+    const cw = Math.max(1, Math.round(canvas.clientWidth * scale));
+    const ch = Math.max(1, Math.round(canvas.clientHeight * scale));
+    if (cw === canvas.width && ch === canvas.height) return;
+    canvas.width = cw; canvas.height = ch;
     gl.viewport(0, 0, canvas.width, canvas.height);
+    if (!raf) draw(frozen ? start + 12000 : performance.now());
   };
-  resize();
 
-  let raf = 0, visible = true, start = performance.now();
+  let raf = 0, visible = true, frozen = false, start = performance.now();
   let flash = 0, flashX = 0.5, flashStart = -1;
   const flashCurve = s => (s < 0 ? 0 : s < 0.06 ? 1 : s < 0.14 ? 0.25 : s < 0.22 ? 0.85 : Math.max(0, 0.85 * Math.exp(-(s - 0.22) * 6)));
 
@@ -178,10 +187,11 @@ export function startStorm(canvas, { horizon = 0.42 } = {}) {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   const frame = now => {
-    draw(now);
+    if (now - lastDraw >= minFrame) { lastDraw = now; draw(now); }
     raf = visible && !document.hidden ? requestAnimationFrame(frame) : 0;
   };
   const wake = () => { if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame); };
+  resize();
   const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; wake(); });
   io.observe(canvas);
   window.addEventListener('resize', resize);
@@ -192,7 +202,7 @@ export function startStorm(canvas, { horizon = 0.42 } = {}) {
     /** Strike lightning at a horizontal position from 0 (left) to 1 (right). */
     flash(x = Math.random()) { flashX = x; flashStart = (performance.now() - start) / 1000; },
     /** Draw a single still frame (for visitors who ask for reduced motion). */
-    still() { cancelAnimationFrame(raf); raf = 0; visible = false; io.disconnect(); draw(start + 12000); },
+    still() { cancelAnimationFrame(raf); raf = 0; visible = false; frozen = true; io.disconnect(); draw(start + 12000); },
     stop() {
       cancelAnimationFrame(raf); raf = 0; visible = false; io.disconnect();
       window.removeEventListener('resize', resize);
