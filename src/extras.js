@@ -63,13 +63,15 @@ export function renderFeatures() {
     </section>`;
 }
 
-export function renderExtrasShells() {
+export function renderHeroesSection() {
   return `<section class="section heroes-section" id="heroes">
-      <div class="section-header"><h2>Heroes of the Kingdom</h2></div>
-      <p class="section-note">The heroes Kingdom 500 leans on. Tap one for the council's build notes.</p>
+      <p class="section-note">Tap a hero for the council's build notes.</p>
       <div class="hero-card-grid" id="hero-card-grid"></div>
-    </section>
-    <section class="section two-col-section codes-join-section">
+    </section>`;
+}
+
+export function renderExtrasShells() {
+  return `    <section class="section two-col-section codes-join-section">
       <div class="codes-col">
         <div class="section-header align-left"><h2>Gift Codes</h2></div>
         <div class="codes-box wood-panel">
