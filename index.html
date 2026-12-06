@@ -7,10 +7,12 @@
   <meta name="description" content="Kingdom 500 Viking Rise kingdom portal: statistics, leadership roster, active warriors, live alliance chat, player roll call, and KvK war hub.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=Outfit:wght@300;400;500;600;700&family=Pixelify+Sans:wght@400;500;600;700&family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=Outfit:wght@300;400;500;600;700&family=Pixelify+Sans:wght@400;500;600;700&family=Press+Start+2P&family=Bebas+Neue&family=Barlow:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="home.css">
   <link rel="stylesheet" href="pixel-theme.css">
+  <link rel="stylesheet" href="src/fx.css">
+  <link rel="stylesheet" href="src/news.css">
 </head>
 <body>
   <canvas id="bg-canvas"></canvas>
@@ -41,8 +43,8 @@
   <footer class="footer">
     <div class="footer-container">
       <p>Kingdom 500 • One Family, One Kingdom, One Goal. Viking Rise Community Hub.</p>
-      <audio id="site-audio" controls autoplay>
-        <source src="WhatsApp Audio 2026-11-08 at 8.37.39 PM.mpeg" type="audio/mpeg">
+      <audio id="site-audio" controls preload="none">
+        <source src="WhatsApp%20Audio%202026-11-08%20at%208.37.39%20PM.mpeg" type="audio/mpeg">
         Your browser does not support the audio element.
       </audio>
       <div class="footer-links">
@@ -53,7 +55,7 @@
 
   <div id="admin-modal" class="modal-overlay">
     <div class="modal-card glass-card">
-      <button class="modal-close-btn" id="admin-close">&times;</button>
+      <button class="modal-close-btn" id="admin-close" type="button">&times;</button>
       <div class="modal-header">
         <h2>🔒 ADMIN PORTAL</h2>
         <p class="modal-sub">Sign in with your council account to update kingdom info and download logs.</p>
@@ -62,17 +64,17 @@
       <div id="admin-auth-box" class="admin-form-box">
         <input type="email" id="admin-email" placeholder="Council email" autocomplete="username">
         <input type="password" id="admin-passcode" placeholder="Password" autocomplete="current-password">
-        <button class="btn-primary-block" id="admin-login-btn">Unlock Council Panel</button>
+        <button class="btn-primary-block" id="admin-login-btn" type="button">Unlock Council Panel</button>
         <p id="admin-auth-err" class="err-text" style="display:none;"></p>
       </div>
 
       <div id="admin-panel" class="admin-panel-content" style="display:none;">
         <div class="admin-tabs">
-          <button class="admin-tab-btn active" data-tab="cms-stats">📊 Kingdom Stats</button>
-          <button class="admin-tab-btn" data-tab="cms-officers">👑 Council Officers</button>
-          <button class="admin-tab-btn" data-tab="cms-roster">⚔️ Warriors</button>
-          <button class="admin-tab-btn" data-tab="cms-duty">📜 Duty Log</button>
-          <button class="admin-tab-btn" data-tab="cms-activity">📣 Activity Feed</button>
+          <button class="admin-tab-btn active" data-tab="cms-stats" type="button">📊 Kingdom Stats</button>
+          <button class="admin-tab-btn" data-tab="cms-officers" type="button">👑 Council Officers</button>
+          <button class="admin-tab-btn" data-tab="cms-roster" type="button">⚔️ Warriors</button>
+          <button class="admin-tab-btn" data-tab="cms-duty" type="button">📜 Duty Log</button>
+          <button class="admin-tab-btn" data-tab="cms-activity" type="button">📣 Activity Feed</button>
         </div>
 
         <div id="cms-stats" class="cms-tab-content active">
@@ -82,21 +84,22 @@
             <div class="form-group"><label>Active Alliances</label><input type="number" id="edit-stat-alliances" placeholder="4"></div>
           </div>
           <div class="form-row"><div class="form-group"><label>Kingdom Days Active</label><input type="number" id="edit-stat-days" placeholder="485"></div></div>
-          <button class="btn-gold-sm" id="save-stats-btn">Save Stats</button>
+          <button class="btn-gold-sm" id="save-stats-btn" type="button">Save Stats</button>
         </div>
 
         <div id="cms-officers" class="cms-tab-content">
           <h3>Edit Council Officers & Photos</h3>
           <div id="officers-editor-list"></div>
-          <button class="btn-gold-sm" id="save-officers-btn" style="margin-top:14px">Save Officers</button>
+          <button class="btn-gold-sm" id="save-officers-btn" style="margin-top:14px" type="button">Save Officers</button>
         </div>
 
         <div id="cms-roster" class="cms-tab-content">
           <h3>Add Warrior to Roster</h3>
           <div class="form-row">
             <input type="text" id="new-player-name" placeholder="Player Name">
+            <input type="text" id="new-player-kingdom" placeholder="Current Kingdom">
             <input type="number" id="new-player-power" placeholder="Might">
-            <button class="btn-gold-sm" id="add-player-btn">Add Warrior</button>
+            <button class="btn-gold-sm" id="add-player-btn" type="button">Add Warrior</button>
           </div>
           <p style="font-size:0.8rem; color:var(--text-muted); margin-top:8px">Warriors registered: <strong id="cms-player-count">0</strong></p>
         </div>
@@ -104,7 +107,7 @@
         <div id="cms-duty" class="cms-tab-content">
           <div class="admin-actions-bar">
             <h3>Duty Registration Log (<span id="duty-count">0</span>)</h3>
-            <button class="btn-gold-sm" id="export-csv-btn">📥 Download CSV</button>
+            <button class="btn-gold-sm" id="export-csv-btn" type="button">📥 Download CSV</button>
           </div>
           <div class="table-container admin-table-container">
             <table class="roster-table">
@@ -118,19 +121,16 @@
           <h3>Edit War Activity Feed</h3>
           <p style="color:var(--text-muted); font-size:0.8rem; margin-bottom:12px;">Use format: icon|title|text|time. One item per line.</p>
           <textarea id="activity-feed-editor" placeholder="⚔️|Dragon Shrine Captured|Alliance [xHTx] successfully garrisoned the Central Dragon Shrine.|45 mins ago"></textarea>
-          <button class="btn-gold-sm" id="save-activity-btn" style="margin-top:14px">Save Feed</button>
+          <div style="display:flex;gap:8px;margin-top:14px">
+            <button class="btn-gold-sm" id="save-activity-btn" type="button">Save Feed</button>
+            <button class="btn-outline-sm" id="clear-feed-btn" type="button">Clear All</button>
+          </div>
+          <div id="activity-feed-preview" style="margin-top:16px"></div>
         </div>
       </div>
     </div>
   </div>
 
-  <script>
-    const siteAudio = document.getElementById('site-audio');
-    siteAudio.play().catch(() => {});
-    document.addEventListener('click', event => {
-      if (event.target.closest('button, a')) siteAudio.play().catch(() => {});
-    });
-  </script>
   <script type="module" src="src/firebase-sync.js"></script>
   <script type="module" src="src/main.js"></script>
 </body>
