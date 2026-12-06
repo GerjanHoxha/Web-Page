@@ -7,6 +7,7 @@ import { CanvasEngine } from './canvas.js';
 import { AudioEngine } from './audio.js';
 import { I18nEngine } from './i18n.js';
 import { AdminEngine } from './admin.js';
+import { renderNews, afterNews } from './news.js';
 import { leaders, initialPlayers, defaultStats, channels, initialChatMessages, initialActivityFeed, generate80Players, SHARED_ACCESS_CODE } from './data.js';
 
 const PLAYER_STORAGE_KEY = 'k500_players';
@@ -84,6 +85,10 @@ function navigate(page) {
     case 'roster':
       content.innerHTML = renderRoster();
       afterRoster();
+      break;
+    case 'news':
+      content.innerHTML = renderNews();
+      afterNews();
       break;
     case 'apply':
       content.innerHTML = renderApply();
