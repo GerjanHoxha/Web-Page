@@ -185,16 +185,19 @@ export class AdminEngine {
 
   _addPlayer() {
     const name = document.getElementById('new-player-name')?.value.trim();
-    const kingdom = document.getElementById('new-player-kingdom')?.value.trim() || 'Unknown';
+    const rank = document.getElementById('new-player-rank')?.value || '';
     const power = parseInt(document.getElementById('new-player-power')?.value) || 35_000_000;
     if (!name) {
       this._toast('❌ Enter warrior name!');
       return;
     }
+    if (!rank) {
+      this._toast('❌ Choose a rank (R1-R5)!');
+      return;
+    }
     this.roster.players.unshift({
-      rank: this.roster.players.length + 1,
       name,
-      currentKingdom: kingdom,
+      rank,
       power,
       kills: Math.floor(power * 0.07),
       status: 'Active'
@@ -205,7 +208,7 @@ export class AdminEngine {
     this._toast(`✅ Warrior ${name} added!`);
     this.audio?.playClick();
     if (window._currentPage === 'roster') window.navigateSPA('roster');
-    ['new-player-name', 'new-player-kingdom', 'new-player-power'].forEach(id => {
+    ['new-player-name', 'new-player-rank', 'new-player-power'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = '';
     });

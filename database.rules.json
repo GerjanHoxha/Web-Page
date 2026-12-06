@@ -66,12 +66,12 @@
       ".read": true,
       "$uid": {
         ".write": "auth != null && (auth.uid === $uid || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
-        ".validate": "newData.hasChildren(['name', 'currentKingdom', 'power', 'ts']) && (auth.uid === 'REPLACE_WITH_ADMIN_UID' || newData.parent().parent().child('rosterJoinKeys').child($uid).val() === '500')",
+        ".validate": "newData.hasChildren(['name', 'rank', 'power', 'ts']) && (auth.uid === 'REPLACE_WITH_ADMIN_UID' || newData.parent().parent().child('rosterJoinKeys').child($uid).val() === '500')",
         "name": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
         },
-        "currentKingdom": {
-          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        "rank": {
+          ".validate": "newData.isString() && newData.val().matches(/^R[1-5]$/)"
         },
         "power": {
           ".validate": "newData.isNumber() && newData.val() >= 0"
