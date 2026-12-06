@@ -1,8 +1,7 @@
 export const defaultStats = {
-  power: 3250000000,
-  kills: 28400000,
-  alliances: 4,
-  days: 485
+  power: 3250000000, // stored as a whole number, shown in millions (3250M)
+  currentKvk: 7,
+  kvkWon: 5
 };
 
 export const leaders = [
