@@ -10,6 +10,7 @@ import { AdminEngine } from './admin.js';
 import { renderNews, afterNews } from './news.js';
 import { leaders, councilPhotos, defaultStats, defaultGallery } from './data.js';
 import { renderWhySaga, initWhySaga } from './why-saga.js';
+import { renderOpinions, initOpinions } from './opinions.js';
 import { renderFeatures, renderExtrasShells, fillExtras, renderCommunityLinks } from './extras.js';
 
 const PLAYER_STORAGE_KEY = 'k500_players';
@@ -317,14 +318,16 @@ function renderLeadership() {
   let raw = window.firebaseData?.read('councilOfficers');
   if (!Array.isArray(raw)) { try { raw = JSON.parse(localStorage.getItem('k500_officers') || '[]'); } catch { raw = []; } }
   const officers = Array.isArray(raw) && raw.length ? raw : leaders;
-  const cards = Array.from({ length: 8 }, (_, i) => officers[i] || { name: 'Open Slot', role: 'Awaiting assignment', alliance: 'xHTx', desc: 'This council position is empty.' }).map((o, i) => {
+  const slots = Array.from({ length: 8 }, (_, i) => officers[i] || { name: 'Open Slot', role: 'Awaiting assignment', alliance: 'xHTx', desc: 'This council position is empty.' });
+  const opinionLeaders = slots.map((o, i) => ({ name: o.name || 'Open Slot', role: o.role || 'Council Member', photo: displayPhoto(safeImg(o.photo) || councilPhotos[i]) }));
+  const cards = slots.map((o, i) => {
     const photo = displayPhoto(safeImg(o.photo) || councilPhotos[i]);
     const ally = esc(o.alliance || 'xHTx');
     return `<div class="leader-card"><div class="leader-portrait">${photo ? `<img src="${photo}" alt="${esc(o.name || 'Council officer')}" class="officer-photo-img" loading="lazy" onerror="this.parentNode.classList.add('no-photo');this.remove()">` : ''}<div class="leader-avatar">${esc(o.avatar || '👑')}</div></div><div class="leader-role">${esc(o.role || 'Council Member')}</div><h3 class="leader-name">${esc(o.name || 'Open Slot')}</h3><span class="badge-tag badge-${ally.replace(/[^\w-]/g, '')}">${ally}</span><p class="card-text" style="margin-top:10px">${esc(o.desc || 'Council position pending update.')}</p></div>`;
   }).join('');
-  return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>KINGDOM COUNCIL & OFFICERS</h1><p class="section-subtitle">Meet the council members leading Kingdom 500.</p></div><section class="section"><div class="leadership-grid-8">${cards}</div></section></main>`;
+  return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>KINGDOM COUNCIL & OFFICERS</h1><p class="section-subtitle">Meet the council members leading Kingdom 500.</p></div><section class="section"><div class="leadership-grid-8">${cards}</div></section>${renderOpinions(opinionLeaders)}</main>`;
 }
-function afterLeadership() {}
+function afterLeadership() { initOpinions(); }
 
 function renderRoster() { return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>WARRIOR ROSTER & LEADERBOARD</h1></div><section class="section"><div class="roster-controls glass-card"><div class="search-box"><input type="text" id="roster-search" placeholder="Search warrior name or rank..."></div><div class="filter-group"><select id="sort-filter"><option value="power">Sort by Might</option><option value="kills">Sort by Kills</option><option value="name">Sort by Name (A-Z)</option></select></div></div><div class="form-container glass-card roster-join" style="margin-bottom:24px"><h3>Join the Kingdom Roster</h3><p class="section-subtitle">Part of Kingdom 500? Add your name with the kingdom code.</p><form id="join-form"><div class="form-row"><div class="form-group"><label>In-Game Name *</label><input type="text" id="join-name" required maxlength="24"></div><div class="form-group"><label>Rank *</label><select id="join-rank" required><option value="">Choose rank…</option><option>R1</option><option>R2</option><option>R3</option><option>R4</option><option>R5</option></select></div></div><div class="form-row"><div class="form-group"><label>Might</label><input type="text" id="join-might" maxlength="12" placeholder="e.g. 52M"></div><div class="form-group"><label>Kingdom Code *</label><input type="password" id="join-code" required maxlength="20" autocomplete="off"></div></div><button class="btn-primary-block" type="submit">⚔️ Add Me to the Roster</button></form><div id="join-status-msg" class="status-msg" style="display:none;"></div></div><div class="table-container glass-card"><table class="roster-table"><thead><tr><th>#</th><th>Player</th><th>Rank</th><th>Might</th><th>Status</th></tr></thead><tbody id="roster-tbody"></tbody></table></div></section></main>`; }
 function afterRoster() { document.getElementById('join-form')?.addEventListener('submit', handleJoinSubmit); renderTable(); document.getElementById('roster-search')?.addEventListener('input', renderTable); document.getElementById('sort-filter')?.addEventListener('change', renderTable); }

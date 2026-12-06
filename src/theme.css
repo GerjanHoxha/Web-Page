@@ -455,6 +455,42 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 }
 @media (prefers-reduced-motion: reduce) { .saga-emblem svg { animation: none; } .saga-tab.active .saga-fill { animation: none; transform: scaleX(1); } }
 
+/* Give Your Opinion */
+.opinion-stage { position: relative; min-height: 420px; padding: 24px; border: 3px solid var(--wood-edge); border-radius: 6px; background: radial-gradient(ellipse at 50% 46%, rgba(255,140,40,.16), transparent 60%), linear-gradient(180deg, var(--wood), var(--wood-dark)); box-shadow: inset 0 0 60px rgba(0,0,0,.6), 0 14px 40px rgba(0,0,0,.5); overflow: hidden; }
+.opinion-stage.focused { min-height: 720px; }
+.opinion-picks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 14px; }
+.opinion-pick { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; background: none; border: 0; color: inherit; cursor: pointer; }
+.opinion-face { position: relative; display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; overflow: hidden; border: 3px solid var(--bronze); background: radial-gradient(circle at 50% 35%, #4a2f1b, #120c08); box-shadow: 0 8px 18px rgba(0,0,0,.6); transition: border-color .25s, box-shadow .25s; }
+.opinion-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+.opinion-initial { font-family: var(--font-display); font-size: 2.4rem; color: var(--gold); }
+.opinion-pick:hover .opinion-face, .opinion-pick:focus-visible .opinion-face, .opinion-pick.chosen .opinion-face { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(242,196,107,.25), 0 0 30px rgba(255,160,60,.45); }
+.opinion-name { font-family: var(--font-heading); font-size: .9rem; color: var(--gold-light); text-align: center; }
+.opinion-role { font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); text-align: center; }
+.opinion-notes { position: absolute; inset: 0; pointer-events: none; }
+.opinion-note { position: absolute; width: 150px; padding: 12px 12px 10px; translate: -50% -50%; rotate: var(--tilt, 0deg); background: #f0dfa8; color: #2a1a12; font-size: .82rem; line-height: 1.35; box-shadow: 0 10px 18px rgba(0,0,0,.55); pointer-events: auto; word-wrap: break-word; }
+.opinion-note::before { content: ''; position: absolute; top: -7px; left: 50%; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #e05a4a, #7a1a12); box-shadow: 0 2px 3px rgba(0,0,0,.5); }
+.opinion-note.c1 { background: #e8d2a0; } .opinion-note.c2 { background: #f3e6c0; } .opinion-note.c3 { background: #dcc690; }
+.opinion-note p { margin: 0 0 6px; }
+.opinion-note span { display: block; font-family: var(--font-heading); font-size: .68rem; color: #6a4a2a; }
+.opinion-note.empty { left: 50%; top: 18%; width: 200px; text-align: center; }
+.opinion-focus-ui { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 14px 18px; background: linear-gradient(transparent, rgba(0,0,0,.75) 35%); }
+.opinion-focus-ui[hidden] { display: none; }
+.opinion-form { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; justify-content: center; max-width: 640px; }
+.opinion-form input { padding: 9px 12px; background: #120c08; color: var(--parchment); border: 1px solid var(--wood-edge); border-radius: 4px; }
+.opinion-form #opinion-nick { width: 130px; }
+.opinion-form #opinion-text { flex: 1; min-width: 180px; }
+.opinion-status { width: 100%; margin: 0; text-align: center; font-size: .8rem; color: var(--gold); min-height: 1em; }
+@media (max-width: 760px) {
+  .opinion-picks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .opinion-face { width: 80px; height: 80px; }
+  .opinion-stage.focused { min-height: 0; padding-bottom: 220px; }
+  .opinion-stage.focused .opinion-picks { height: 170px; }
+  .opinion-stage.focused .opinion-notes { position: relative; inset: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 10px 4px 0; }
+  .opinion-stage.focused .opinion-note { position: relative; width: auto; translate: none; }
+  .opinion-focus-ui { background: rgba(0,0,0,.85); }
+  .opinion-note.empty { grid-column: 1 / -1; width: auto; }
+}
+
 /* ---------- Phones: lighter effects and comfortable tap targets ---------- */
 /* When the hero is scrolled away its torches, banners and shields stop animating. */
 .hero.is-offscreen *, .hero.is-offscreen *::before, .hero.is-offscreen *::after { animation-play-state: paused !important; }
