@@ -381,9 +381,11 @@ function handleJoinSubmit(e) {
     document.getElementById('join-code').value = '';
   }).catch(error => {
     console.error('[Kingdom 500 Roster]', error);
-    show(error?.code === 'k500/unavailable'
-      ? '❌ The roster is unavailable right now. Please try again later.'
-      : '❌ Wrong kingdom code.');
+    show(error?.code === 'k500/no-auth'
+      ? `❌ Sign-in failed (${error.authCode || 'unknown'}). Please refresh the page and try again.`
+      : error?.code === 'k500/unavailable'
+        ? '❌ The roster is unavailable right now. Please try again later.'
+        : '❌ Wrong kingdom code.');
   }).finally(() => { if (button) button.disabled = false; });
 }
 
@@ -486,7 +488,7 @@ function initChat() {
         console.error('[Kingdom 500 Chat] send failed', error);
         textInput.value = text;
         say(error?.code === 'k500/no-auth'
-          ? 'Chat sign-in failed. Please refresh the page and try again.'
+          ? `Chat sign-in failed (${error.authCode || 'unknown'}). Please refresh the page and try again.`
           : /permission/i.test(String(error?.code || error?.message))
             ? 'The chat refused this message. Please refresh the page and try again.'
             : 'Message not sent. Check your connection and try again.');
