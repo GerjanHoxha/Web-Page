@@ -457,3 +457,33 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
   .saga-arrow { top: auto; bottom: 46px; width: 38px; height: 38px; font-size: 1.4rem; }
 }
 @media (prefers-reduced-motion: reduce) { .saga-emblem svg { animation: none; } .saga-tab.active .saga-fill { animation: none; transform: scaleX(1); } }
+
+/* ---------- Phones: lighter effects and comfortable tap targets ---------- */
+/* When the hero is scrolled away its torches, banners and shields stop animating. */
+.hero.is-offscreen *, .hero.is-offscreen *::before, .hero.is-offscreen *::after { animation-play-state: paused !important; }
+/* The soundtrack button glows by fading a ready-made halo, not by repainting its shadow every frame. */
+.sound-toggle.is-on { animation: none; }
+.sound-toggle::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; box-shadow: 0 0 0 3px var(--wood-dark), 0 0 24px rgba(255,170,60,.8); opacity: 0; pointer-events: none; }
+.sound-toggle.is-on::after { animation: horn-pulse 1.6s ease-in-out infinite alternate; }
+@keyframes horn-pulse { from { opacity: .3; } to { opacity: 1; } }
+.nav-link { white-space: nowrap; }
+@media (max-width: 760px) {
+  .sound-toggle { width: 46px; height: 46px; right: 12px; bottom: 12px; border-width: 2px; }
+  .sound-toggle svg { width: 22px; height: 22px; }
+  .footer-social { gap: 0 6px; }
+  .social-link { display: inline-block; padding: 12px 6px; }
+  .saga-slide { padding-bottom: 130px; }
+  .saga-tabs { padding: 20px 10px 4px; }
+  .saga-tab { min-height: 44px; justify-content: center; padding: 8px 4px; }
+  .saga-arrow { bottom: 66px; width: 44px; height: 44px; }
+  .roster-table th { padding: 12px 8px; font-size: .75rem; letter-spacing: .08em; }
+  .roster-table td { padding: 10px 8px; }
+}
+@media (max-width: 380px) {
+  .nav-container { padding: 10px; gap: 8px; }
+  .logo { gap: 8px; }
+  .brand-title { font-size: 1rem; }
+  .brand-sub { letter-spacing: .2em; }
+  .nav-actions .btn-outline-sm { padding: 6px 8px; letter-spacing: .04em; }
+  .nav-link { padding: 10px 6px; letter-spacing: .04em; }
+}
