@@ -148,6 +148,7 @@ function renderHome() {
   <header class="hero" id="hero-section">
     <div class="hero-scene" aria-hidden="true">
       <canvas class="hero-storm"></canvas>
+      <div class="hero-video"></div>
       <div class="hero-ship"><svg viewBox="0 0 420 220"><defs><linearGradient id="sail-shade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6d5a48"/><stop offset=".55" stop-color="#8a7560"/><stop offset="1" stop-color="#4f4034"/></linearGradient><linearGradient id="hull-shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d1611"/><stop offset="1" stop-color="#070504"/></linearGradient></defs><path d="M208 14v148" stroke="#120d09" stroke-width="7"/><path d="M150 22h120" stroke="#120d09" stroke-width="5"/><path d="M146 26 C170 38 248 38 274 26 L286 128 C250 140 168 140 134 128Z" fill="url(#sail-shade)"/><path d="M152 40 L280 40 L283 62 L149 62Z M144 84 L284 84 L286 106 L140 106Z" fill="#5a1610" opacity=".85"/><path d="M208 14 L60 150 M208 14 L360 150" stroke="#120d09" stroke-width="1.5" opacity=".7"/><path d="M28 150 Q10 104 30 70 Q48 60 52 80 Q40 92 46 112 Q50 132 66 146 L352 146 Q372 128 378 104 Q382 84 372 74 Q392 76 398 104 Q402 138 384 158 Q330 194 210 194 Q92 194 28 150Z" fill="url(#hull-shade)"/><path d="M30 70 Q24 56 34 50 Q44 52 40 62" fill="none" stroke="#1d1611" stroke-width="5"/><path d="M44 160 Q210 186 376 160" fill="none" stroke="#3a2a1c" stroke-width="2.5"/><g fill="#2a2018" stroke="#0c0806" stroke-width="2"><circle cx="86" cy="152" r="10"/><circle cx="116" cy="156" r="10"/><circle cx="146" cy="158" r="10"/><circle cx="176" cy="159" r="10"/><circle cx="206" cy="159" r="10"/><circle cx="236" cy="159" r="10"/><circle cx="266" cy="158" r="10"/><circle cx="296" cy="156" r="10"/><circle cx="326" cy="152" r="10"/></g><g fill="#5a1610" opacity=".7"><circle cx="86" cy="152" r="4"/><circle cx="146" cy="158" r="4"/><circle cx="206" cy="159" r="4"/><circle cx="266" cy="158" r="4"/><circle cx="326" cy="152" r="4"/></g><path d="M80 170 l-26 44 M110 174 l-20 44 M140 176 l-14 44 M170 178 l-8 44 M250 178 l8 44 M280 176 l14 44 M310 174 l20 44 M340 170 l26 44" stroke="#0c0806" stroke-width="4" stroke-linecap="round"/></svg><div class="ship-spray"></div></div>
       <div class="hero-fog"></div>
       <canvas class="hero-embers"></canvas>
@@ -188,16 +189,6 @@ function renderHome() {
       </div>
     </section>
     ${renderFeatures()}
-    <section class="section trailer-section" id="trailer">
-      <div class="section-header"><h2>Watch the Saga</h2></div>
-      <div class="trailer-frame">
-        <button type="button" class="trailer-play" id="trailer-play" aria-label="Play the Viking Rise Anniversary CG Trailer">
-          <img src="https://i.ytimg.com/vi/Y368hjZTrFQ/hqdefault.jpg" alt="" loading="lazy" onerror="this.remove()">
-          <span class="trailer-icon" aria-hidden="true"></span>
-        </button>
-      </div>
-      <p class="gallery-credit">Viking Rise: Anniversary CG Trailer, from the official Viking Rise YouTube channel. © IGG.</p>
-    </section>
     ${renderExtrasShells()}
     <section class="section gallery-section" id="gallery" hidden>
       <div class="section-header"><h2>Saga in Pictures</h2></div>
@@ -216,22 +207,8 @@ function afterHome() {
   initChat();
   renderActivityFeed();
   renderGallery();
-  initTrailer();
   fillExtras();
   animateStats(document.querySelector('.stat-strip'));
-}
-
-function initTrailer() {
-  const btn = document.getElementById('trailer-play');
-  if (!btn) return;
-  btn.addEventListener('click', () => {
-    const iframe = document.createElement('iframe');
-    iframe.src = 'https://www.youtube-nocookie.com/embed/Y368hjZTrFQ?autoplay=1&rel=0';
-    iframe.title = 'Viking Rise: Anniversary CG Trailer';
-    iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-    iframe.allowFullscreen = true;
-    btn.replaceWith(iframe);
-  }, { once: true });
 }
 
 function renderGallery() {
