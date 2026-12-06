@@ -29,10 +29,28 @@ const authReady = sdkReady.then(ok => {
   return new Promise(resolve => {
     const stop = fb.onAuthStateChanged(fb.auth, user => {
       if (user) { stop(); resolve(user); return; }
-      fb.signInAnonymously(fb.auth).catch(error => { console.error('[Kingdom 500 Firebase] anonymous sign-in failed', error); resolve(null); });
+      fb.signInAnonymously(fb.auth).catch(error => { lastAuthError = error; console.error('[Kingdom 500 Firebase] anonymous sign-in failed', error); resolve(null); });
     });
   });
 });
+
+let lastAuthError = null;
+
+// Returns the signed-in user, trying anonymous sign-in again if the first attempt failed.
+// Throws an error whose code is Firebase's own (e.g. auth/operation-not-allowed) so the page can show it.
+async function ensureUser() {
+  if (!(await sdkReady)) throw Object.assign(new Error('Firebase is unavailable.'), { code: 'k500/unavailable' });
+  await authReady;
+  if (fb.auth.currentUser) return fb.auth.currentUser;
+  try {
+    const cred = await fb.signInAnonymously(fb.auth);
+    return cred.user;
+  } catch (error) {
+    lastAuthError = error;
+    console.error('[Kingdom 500 Firebase] anonymous sign-in failed', error);
+    throw Object.assign(new Error('Not signed in to Firebase.'), { code: 'k500/no-auth', cause: error, authCode: error?.code || 'unknown' });
+  }
+}
 
 window.firebaseAuth = {
   ready: authReady,
@@ -192,11 +210,9 @@ window.firebaseChat = {
   },
   send: async ({ nick, text }) => {
     if (!(await sdkReady)) throw new Error('Firebase is unavailable.');
-    await authReady;
     // Use whoever is signed in right now (an admin login replaces the anonymous visitor);
     // the rules require this uid to match the account that writes the message.
-    const user = fb.auth.currentUser;
-    if (!user) throw Object.assign(new Error('Not signed in to Firebase.'), { code: 'k500/no-auth' });
+    const user = await ensureUser();
     await fb.push(fb.ref(db, 'chat/messages'), {
       nick: String(nick).slice(0, 16),
       text: String(text).slice(0, 200),
@@ -230,8 +246,8 @@ window.firebaseOpinions = {
       localStorage.setItem('k500_opinions', JSON.stringify(all));
       return;
     }
-    const user = await authReady;
-    await fb.push(fb.ref(db, `opinions/${slot}`), { ...entry, ts: fb.serverTimestamp(), uid: user?.uid || '' });
+    const user = await ensureUser();
+    await fb.push(fb.ref(db, `opinions/${slot}`), { ...entry, ts: fb.serverTimestamp(), uid: user.uid });
   },
   // Admin only: every note, newest first.
   listAll: async () => {
@@ -272,8 +288,7 @@ window.firebaseRoster = {
   get joins() { return rosterJoins.list; },
   join: async ({ name, rank, power }, code) => {
     if (!(await sdkReady)) throw Object.assign(new Error('Firebase is unavailable.'), { code: 'k500/unavailable' });
-    const user = await authReady;
-    if (!user) throw Object.assign(new Error('Not signed in.'), { code: 'k500/unavailable' });
+    const user = await ensureUser();
     await fb.update(fb.ref(db), {
       [`rosterJoinKeys/${user.uid}`]: String(code),
       [`rosterJoins/${user.uid}`]: {
