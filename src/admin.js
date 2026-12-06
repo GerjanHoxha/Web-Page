@@ -277,6 +277,7 @@ export class AdminEngine {
         </div>
       </div>`).join('');
     document.getElementById('extras-discord').value = x.discord || '';
+    document.getElementById('extras-contact').value = x.contact || '';
     this._heroData = heroes.map(h => (h.img && h.img.startsWith('data:') ? h.img : ''));
     heroes.forEach((_, i) => {
       const urlIn = document.getElementById(`hero-img-${i}`);
@@ -304,7 +305,8 @@ export class AdminEngine {
     const extras = {
       codes: Array.from({ length: 6 }, (_, i) => ({ code: val(`code-${i}`), reward: val(`code-rw-${i}`) })).filter(c => c.code),
       heroes: Array.from({ length: 6 }, (_, i) => ({ name: val(`hero-name-${i}`), role: val(`hero-role-${i}`), img: this._heroData?.[i] || val(`hero-img-${i}`), note: val(`hero-note-${i}`) })).filter(h => h.name),
-      discord: val('extras-discord')
+      discord: val('extras-discord'),
+      contact: val('extras-contact')
     };
     try { localStorage.setItem('k500_extras', JSON.stringify(extras)); } catch {}
     if (window.firebaseData?.writeSection) {

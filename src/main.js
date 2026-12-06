@@ -11,6 +11,7 @@ import { renderNews, afterNews } from './news.js';
 import { leaders, councilPhotos, defaultStats, defaultGallery } from './data.js';
 import { startGalleryShow } from './gallery-show.js';
 import { renderWhySaga, initWhySaga } from './why-saga.js';
+import { scheduleDesignOffer } from './design-offer.js';
 import { renderOpinions, initOpinions } from './opinions.js';
 import { renderFeatures, renderExtrasShells, fillExtras, renderCommunityLinks } from './extras.js';
 
@@ -61,6 +62,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('hashchange', onUrlChange);
   window.addEventListener('popstate', onUrlChange);
   navigate(pageFromHash(), { replace: true });
+  scheduleDesignOffer();
 });
 
 const PAGES = ['home', 'why', 'stats', 'leadership', 'roster', 'news', 'apply'];
@@ -190,16 +192,16 @@ function renderHome() {
         <button class="portal-card" type="button" onclick="navigateSPA('apply')"><span class="portal-icon" aria-hidden="true">ᚱ</span><h3>Join the Raid</h3><p>Register your warrior and sail with the next migration.</p><span class="portal-btn">Apply</span></button>
       </div>
     </section>
+    <section class="section two-col-section" id="chat">
+      <div class="chat-col"><div class="section-header align-left"><h2>Mead Hall Chat</h2></div><div class="chat-box"><div class="chat-messages" id="chat-messages" aria-live="polite"></div><form class="chat-input-form" id="chat-form"><label class="sr-only" for="chat-nick">Warrior name</label><input type="text" id="chat-nick" placeholder="Your warrior name" maxlength="16" required><label class="sr-only" for="chat-text">Message</label><input type="text" id="chat-text" placeholder="Speak, warrior…" maxlength="200" required><button class="btn-gold-sm" type="submit">Send</button><p id="chat-status" class="chat-status" role="status" style="flex-basis:100%;margin:0;font-size:.85rem;color:#b3261e;display:none"></p></form></div></div>
+      <div class="activity-feed-col"><div class="section-header align-left"><h2>War Horn</h2></div><div class="activity-feed" id="activity-feed" aria-live="polite"></div></div>
+    </section>
     ${renderFeatures()}
     ${renderExtrasShells()}
     <section class="section gallery-section" id="gallery" hidden>
       <div class="section-header"><h2>Saga in Pictures</h2></div>
       <div class="gallery-show" id="gallery-grid" aria-roledescription="slideshow" aria-label="Viking Rise photos"></div>
       <p class="gallery-credit">Viking Rise images © IGG. Shared by the Kingdom 500 community.</p>
-    </section>
-    <section class="section two-col-section" id="chat">
-      <div class="chat-col"><div class="section-header align-left"><h2>Mead Hall Chat</h2></div><div class="chat-box"><div class="chat-messages" id="chat-messages" aria-live="polite"></div><form class="chat-input-form" id="chat-form"><label class="sr-only" for="chat-nick">Warrior name</label><input type="text" id="chat-nick" placeholder="Your warrior name" maxlength="16"><label class="sr-only" for="chat-text">Message</label><input type="text" id="chat-text" placeholder="Speak, warrior…" maxlength="200" required><button class="btn-gold-sm" type="submit">Send</button></form></div></div>
-      <div class="activity-feed-col"><div class="section-header align-left"><h2>War Horn</h2></div><div class="activity-feed" id="activity-feed" aria-live="polite"></div></div>
     </section>
   </main>`;
 }
@@ -467,14 +469,26 @@ function initChat() {
     const nick = document.getElementById('chat-nick')?.value.trim();
     const textInput = document.getElementById('chat-text');
     const text = textInput?.value.trim();
-    if (!nick) { nickInput?.focus(); return; }
-    if (!text) return;
+    const status = document.getElementById('chat-status');
+    const say = message => { if (status) { status.textContent = message; status.style.display = message ? 'block' : 'none'; } };
+    if (!nick) { say('Enter your warrior name first.'); nickInput?.focus(); return; }
+    if (!text) { textInput?.focus(); return; }
+    say('');
     savedChatNick = nick;
     try { localStorage.setItem('k500_chat_nick', nick); } catch {}
     textInput.value = '';
     if (chatOnline) {
       try { await window.firebaseChat.send({ nick, text }); return; }
-      catch (error) { console.error('[Kingdom 500 Chat] send failed', error); textInput.value = text; return; }
+      catch (error) {
+        console.error('[Kingdom 500 Chat] send failed', error);
+        textInput.value = text;
+        say(error?.code === 'k500/no-auth'
+          ? 'Chat sign-in failed. Please refresh the page and try again.'
+          : /permission/i.test(String(error?.code || error?.message))
+            ? 'The chat refused this message. Please refresh the page and try again.'
+            : 'Message not sent. Check your connection and try again.');
+        return;
+      }
     }
     const message = { nick, text, time: now() };
     chatMessages.push(message);
