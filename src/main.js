@@ -3,7 +3,7 @@
  * Single Page Application — content swaps in #page-content WITHOUT page reload.
  */
 
-import { CanvasEngine } from './canvas.js';
+import { initSiteFx, initHero, enterPage, countUp, popIn } from './battle-fx.js';
 import { AudioEngine } from './audio.js';
 import { I18nEngine } from './i18n.js';
 import { AdminEngine } from './admin.js';
@@ -14,7 +14,7 @@ const PLAYER_STORAGE_KEY = 'k500_players';
 const CHAT_STORAGE_KEY = 'k500_chat';
 const CHAT_CHANNEL_NAME = 'k500_live_chat_channel';
 
-let audioEngine, canvasEngine, i18nEngine, adminEngine;
+let audioEngine, i18nEngine, adminEngine;
 let players = loadPlayers();
 let currentPage = 'home';
 let savedChatNick = localStorage.getItem('k500_chat_nick') || '';
@@ -33,7 +33,7 @@ window.addEventListener('firebase-data-updated', (event) => {
 });
 
 document.addEventListener('DOMContentLoaded', () => {
-  canvasEngine = new CanvasEngine();
+  initSiteFx();
   audioEngine = new AudioEngine();
   i18nEngine = new I18nEngine();
   adminEngine = new AdminEngine(audioEngine, { get players() { return players; }, formatNumber, savePlayers });
@@ -88,6 +88,7 @@ function navigate(page, { replace = false } = {}) {
     case 'news': content.innerHTML = renderNews(); afterNews(); break;
     case 'apply': content.innerHTML = renderApply(); afterApply(); break;
   }
+  enterPage(content, page);
   if (changed) window.scrollTo(0, 0);
 }
 
@@ -126,42 +127,84 @@ function savePlayers() {
   if (window.firebaseData?.writeSection) window.firebaseData.writeSection('warriors', players).catch(() => {});
 }
 
+function shieldWall() {
+  const paints = [['#7A1E14', '#E9D9B4'], ['#1F3A5A', '#C9A24E'], ['#E9D9B4', '#7A1E14'], ['#2F4A2A', '#E9D9B4']];
+  return Array.from({ length: 13 }, (_, i) => {
+    const [field, cross] = paints[i % paints.length];
+    return `<div class="shield"><svg viewBox="0 0 130 130" style="animation-delay:-${(i * 0.37).toFixed(2)}s"><circle cx="65" cy="65" r="60" fill="${field}" stroke="#3A2618" stroke-width="6"/><path d="M65 5v120M5 65h120" stroke="${cross}" stroke-width="16"/><circle cx="65" cy="65" r="60" fill="none" stroke="#8A8378" stroke-width="3"/><circle cx="65" cy="65" r="15" fill="#A9A093" stroke="#3A2618" stroke-width="3"/><circle cx="60" cy="60" r="4" fill="#E6E0D4"/></svg></div>`;
+  }).join('');
+}
+
+function homeStats() {
+  let s = window.firebaseData?.read?.('stats');
+  if (!s) { try { s = JSON.parse(localStorage.getItem('k500_custom_stats') || 'null'); } catch {} }
+  return { ...defaultStats, ...(s || {}) };
+}
+
 function renderHome() {
+  const s = homeStats();
   return `
   <header class="hero" id="hero-section">
-    <div class="aurora-glow"></div>
+    <div class="hero-scene" aria-hidden="true">
+      <div class="hero-sun"></div>
+      <svg class="hero-mountains far" viewBox="0 0 1280 260" preserveAspectRatio="none"><path d="M0 260 L0 140 L120 60 L210 130 L330 30 L450 150 L560 80 L700 170 L820 50 L960 140 L1060 70 L1180 150 L1280 90 L1280 260Z" fill="#2A1712" opacity=".85"/></svg>
+      <svg class="hero-mountains near" viewBox="0 0 1280 180" preserveAspectRatio="none"><path d="M0 180 L0 110 L90 70 L180 120 L300 60 L420 130 L520 90 L640 140 L760 80 L880 130 L1000 70 L1120 125 L1280 80 L1280 180Z" fill="#1E110C"/></svg>
+      <div class="hero-sea"><i></i><i></i><i></i></div>
+      <div class="hero-ship"><svg viewBox="0 0 300 150"><path d="M150 10v95" stroke="#2A1A12" stroke-width="6"/><path d="M95 20h110v70H95z" fill="#E9D9B4"/><path d="M95 20h110v14H95zM95 48h110v14H95zM95 76h110v14H95z" fill="#8E1F16"/><path d="M20 98 Q10 70 30 60 Q40 75 36 96 L264 96 Q260 75 270 60 Q290 70 280 98 Q250 130 150 130 Q50 130 20 98Z" fill="#1A0F0A"/><path d="M60 112l-14 26M90 116l-10 26M120 118l-6 26M180 118l6 26M210 116l10 26M240 112l14 26" stroke="#1A0F0A" stroke-width="4"/><circle cx="80" cy="104" r="7" fill="#C9A24E"/><circle cx="110" cy="106" r="7" fill="#7A1E14"/><circle cx="140" cy="106" r="7" fill="#C9A24E"/><circle cx="170" cy="106" r="7" fill="#7A1E14"/><circle cx="200" cy="106" r="7" fill="#C9A24E"/><circle cx="230" cy="104" r="7" fill="#7A1E14"/></svg></div>
+      <div class="hero-fog"></div>
+      <canvas class="hero-embers"></canvas>
+      <div class="hero-sky-fx"></div>
+      <div class="hero-flash"></div>
+      <div class="torch torch-left"><div class="torch-glow"></div><div class="torch-flame"></div><div class="torch-pole"></div></div>
+      <div class="torch torch-right"><div class="torch-glow"></div><div class="torch-flame"></div><div class="torch-pole"></div></div>
+      <div class="war-banner war-banner-left"><span>ᚲᛁᚾᚷ</span></div>
+      <div class="war-banner war-banner-right"><span>ᚠᛁᚠ</span></div>
+    </div>
     <div class="hero-center">
-      <p class="hero-subtitle">LOOKING FOR A NEW HOME?</p>
-      <div class="crest-wrapper">
-        <svg class="viking-crest-svg" viewBox="0 0 400 210" aria-hidden="true"><defs><linearGradient id="gold-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fff5c0"/><stop offset="50%" stop-color="#e6b84c"/><stop offset="100%" stop-color="#8a5a12"/></linearGradient></defs><g><rect x="196" y="20" width="8" height="190" rx="4" fill="#5c3818"/><path d="M200 24 C150 4 112 40 128 88 C160 72 186 72 200 84Z" fill="url(#gold-grad)" stroke="#3a2205" stroke-width="4"/><path d="M200 84 L235 142 L200 178 L165 142 Z" fill="url(#gold-grad)" stroke="#3a2205" stroke-width="4"/><path d="M200 24 C250 4 288 40 272 88 C240 72 214 72 200 84Z" fill="url(#gold-grad)" stroke="#3a2205" stroke-width="4"/></g></svg>
-        <div class="hero-plaque"><h1>KINGDOM 500</h1></div>
-      </div>
-      <p class="hero-motto">ONE FAMILY • ONE KINGDOM • ONE GOAL</p>
-      <p class="hero-desc">YOUR NEXT CHAPTER BEGINS IN KINGDOM 500</p>
+      <button class="hero-emblem" type="button" aria-label="Strike the war crest">
+        <svg class="rune-ring" viewBox="0 0 170 170" aria-hidden="true"><defs><path id="rune-ring-path" d="M85 85m-70 0a70 70 0 1 1 140 0a70 70 0 1 1 -140 0"/></defs><circle cx="85" cy="85" r="80" fill="none" stroke="#C9A24E" stroke-width="2" stroke-dasharray="4 6"/><text font-family="Noto Sans Runic" font-size="15" fill="#F2C46B" letter-spacing="6"><textPath href="#rune-ring-path">ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ ᚠᚢᚦᚨᚱᚲᚷ</textPath></text></svg>
+        <svg class="axes" viewBox="0 0 110 110" aria-hidden="true"><path d="M20 95L85 20M90 95L25 20" stroke="#6B4426" stroke-width="7" stroke-linecap="round"/><path d="M78 10c16 2 24 16 20 30l-18-8-8-6z" fill="#D8D2C4" stroke="#2A1A12" stroke-width="2"/><path d="M32 10c-16 2-24 16-20 30l18-8 8-6z" fill="#D8D2C4" stroke="#2A1A12" stroke-width="2"/><circle cx="55" cy="58" r="12" fill="#7A1E14" stroke="#C9A24E" stroke-width="3"/></svg>
+      </button>
+      <p class="hero-subtitle">LOOKING FOR A NEW HOME, WARRIOR?</p>
+      <h1>Kingdom 500</h1>
+      <p class="hero-motto">ONE FAMILY · ONE KINGDOM · ONE GOAL</p>
+      <p class="hero-desc">Your next chapter begins in Kingdom 500. Nobody fights alone.</p>
       <div class="hero-btn-group">
-        <button class="btn-primary-lg" type="button" onclick="navigateSPA('apply')">⚔️ JOIN KINGDOM 500</button>
-        <button class="btn-secondary-lg" type="button" onclick="navigateSPA('why')">DISCOVER WHY 500</button>
+        <button class="btn-primary-lg" type="button" onclick="navigateSPA('apply')">Join the Raid</button>
+        <button class="btn-secondary-lg" type="button" onclick="navigateSPA('why')">Why 500</button>
       </div>
     </div>
+    <div class="shield-wall" aria-hidden="true">${shieldWall()}</div>
   </header>
+  <section class="stat-strip" aria-label="Kingdom stats">
+    <div class="stat-card"><div class="stat-val" data-target="${Number(s.power) || 0}">0</div><div class="stat-label">Kingdom Might</div></div>
+    <div class="stat-card"><div class="stat-val" data-target="${Number(s.kills) || 0}">0</div><div class="stat-label">Foes Slain</div></div>
+    <div class="stat-card"><div class="stat-val" data-target="${Number(s.alliances) || 0}">0</div><div class="stat-label">War Clans</div></div>
+    <div class="stat-card"><div class="stat-val" data-target="${Number(s.days) || 0}">0</div><div class="stat-label">Days of War</div></div>
+  </section>
   <main class="main-content">
     <section class="section portal-section">
-      <div class="section-header"><h2>KINGDOM PORTALS & HALLS</h2><div class="header-divider"></div></div>
+      <div class="section-header"><h2>The Great Halls</h2></div>
       <div class="portal-grid">
-        <button class="portal-card glass-card" type="button" onclick="navigateSPA('stats')"><div class="portal-icon">📊</div><h3>Kingdom Stats & Might</h3><p>Total power, eliminated enemies, active alliances and kingdom age.</p><span class="portal-btn">Open Stats Hall →</span></button>
-        <button class="portal-card glass-card" type="button" onclick="navigateSPA('leadership')"><div class="portal-icon">👑</div><h3>Council & Officers</h3><p>Meet the council members and war captains leading Kingdom 500.</p><span class="portal-btn">Open Council Chamber →</span></button>
-        <button class="portal-card glass-card" type="button" onclick="navigateSPA('roster')"><div class="portal-icon">⚔️</div><h3>Warrior Roster</h3><p>Full leaderboard of active warriors, their power, kingdom, and readiness.</p><span class="portal-btn">Open Leaderboard →</span></button>
-        <button class="portal-card glass-card" type="button" onclick="navigateSPA('apply')"><div class="portal-icon">🛡️</div><h3>Apply for Migration</h3><p>Register your details and request to join the next campaign.</p><span class="portal-btn">Apply Now →</span></button>
+        <button class="portal-card" type="button" onclick="navigateSPA('stats')"><span class="portal-icon" aria-hidden="true">ᛏ</span><h3>Hall of Might</h3><p>Kingdom power, foes slain, war clans and days of war.</p><span class="portal-btn">Enter</span></button>
+        <button class="portal-card" type="button" onclick="navigateSPA('leadership')"><span class="portal-icon" aria-hidden="true">ᛟ</span><h3>The Jarl Council</h3><p>The council and war captains who lead Kingdom 500.</p><span class="portal-btn">Enter</span></button>
+        <button class="portal-card" type="button" onclick="navigateSPA('roster')"><span class="portal-icon" aria-hidden="true">ᛉ</span><h3>Warrior Saga</h3><p>The roll of every active warrior, ranked by might.</p><span class="portal-btn">Enter</span></button>
+        <button class="portal-card" type="button" onclick="navigateSPA('apply')"><span class="portal-icon" aria-hidden="true">ᚱ</span><h3>Join the Raid</h3><p>Register your warrior and sail with the next migration.</p><span class="portal-btn">Apply</span></button>
       </div>
     </section>
     <section class="section two-col-section" id="chat">
-      <div class="chat-col"><div class="section-header align-left"><h2>LIVE KINGDOM CHAT</h2><div class="header-divider"></div></div><div class="chat-box glass-card"><div class="chat-messages" id="chat-messages"></div><form class="chat-input-form" id="chat-form"><input type="text" id="chat-nick" placeholder="Enter your warrior name" maxlength="16"><input type="text" id="chat-text" placeholder="Say something, warrior..." maxlength="200" required><button class="btn-gold-sm" type="submit">Send</button></form></div></div>
-      <div class="activity-feed-col"><div class="section-header align-left"><h2>WAR ACTIVITY</h2><div class="header-divider"></div></div><div class="activity-feed glass-card" id="activity-feed" aria-live="polite"></div></div>
+      <div class="chat-col"><div class="section-header align-left"><h2>Mead Hall Chat</h2></div><div class="chat-box"><div class="chat-messages" id="chat-messages" aria-live="polite"></div><form class="chat-input-form" id="chat-form"><label class="sr-only" for="chat-nick">Warrior name</label><input type="text" id="chat-nick" placeholder="Your warrior name" maxlength="16"><label class="sr-only" for="chat-text">Message</label><input type="text" id="chat-text" placeholder="Speak, warrior…" maxlength="200" required><button class="btn-gold-sm" type="submit">Send</button></form></div></div>
+      <div class="activity-feed-col"><div class="section-header align-left"><h2>War Horn</h2></div><div class="activity-feed" id="activity-feed" aria-live="polite"></div></div>
     </section>
   </main>`;
 }
 
-function afterHome() { initChat(); renderActivityFeed(); }
+function afterHome() {
+  initHero();
+  initChat();
+  renderActivityFeed();
+  document.querySelectorAll('.stat-strip .stat-val').forEach(el => countUp(el, Number(el.dataset.target) || 0, formatNumber));
+}
 
 function renderActivityFeed() {
   const feed = document.getElementById('activity-feed');
@@ -170,7 +213,7 @@ function renderActivityFeed() {
   if (!items) { try { items = JSON.parse(localStorage.getItem('k500_activity_feed') || '[]'); } catch { items = []; } }
   items = Array.isArray(items) ? items : Object.values(items || {});
   if (!items.length) {
-    feed.innerHTML = '<p style="margin:auto;color:var(--text-muted);text-align:center;">No activity yet</p>';
+    feed.innerHTML = '<p class="empty-note">No activity yet</p>';
     return;
   }
   feed.innerHTML = items.map(item => `
@@ -192,7 +235,7 @@ function renderStats() {
   s = { ...defaultStats, ...(s || {}) };
   return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>KINGDOM STATS & POWER</h1><p class="section-subtitle">Real-time kingdom might, kills, alliances and age.</p></div><section class="section"><div class="stats-grid"><div class="stat-card glass-card"><div class="stat-val" id="stat-power" data-target="${s.power}">0</div><div class="stat-label">Total Kingdom Might</div></div><div class="stat-card glass-card"><div class="stat-val" id="stat-kills" data-target="${s.kills}">0</div><div class="stat-label">Enemy Units Eliminated</div></div><div class="stat-card glass-card"><div class="stat-val" id="stat-alliances" data-target="${s.alliances}">0</div><div class="stat-label">Core War Alliances</div></div><div class="stat-card glass-card"><div class="stat-val" id="stat-days" data-target="${s.days}">0</div><div class="stat-label">Kingdom Days Active</div></div></div></section></main>`;
 }
-function afterStats() { document.querySelectorAll('.stat-val').forEach(el => animateCounter(el, parseInt(el.dataset.target) || 0)); }
+function afterStats() { document.querySelectorAll('.stat-val').forEach(el => countUp(el, Number(el.dataset.target) || 0, formatNumber)); }
 
 function renderLeadership() {
   let raw = window.firebaseData?.read('councilOfficers');
@@ -255,7 +298,6 @@ function handleRollSubmit(e) {
   }).finally(() => { if (button) button.disabled = false; });
 }
 
-function animateCounter(el,target){let current=0;const steps=60;const inc=target/steps;const t=setInterval(()=>{current+=inc;if(current>=target){current=target;clearInterval(t);}el.textContent=formatNumber(Math.floor(current));},30);}
 
 // Chat goes through Firebase (chat/messages) so every visitor sees it. If Firebase can't be
 // reached it falls back to this browser only, shared live between its open tabs.
@@ -331,8 +373,11 @@ function renderChatMessages() {
   if (!el) return;
   el.innerHTML = chatMessages.length
     ? chatMessages.map(m => `<div class="chat-msg"><div class="chat-msg-header"><span class="chat-msg-user">${esc(m.nick)}</span><span>${esc(m.time)}</span></div><div class="chat-msg-text">${esc(m.text)}</div></div>`).join('')
-    : '<p style="margin:auto;color:var(--text-muted);text-align:center;">No messages yet. Say hello!</p>';
+    : '<p class="empty-note">No messages yet. Say hello!</p>';
   el.scrollTop = el.scrollHeight;
+  if (chatMessages.length > lastChatCount && lastChatCount > 0) popIn(el.lastElementChild);
+  lastChatCount = chatMessages.length;
 }
+let lastChatCount = 0;
 
 function now() { return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
