@@ -25,7 +25,7 @@ async function news(request, env) {
   if (!res.ok) return json({ error: 'Discord request failed', status: res.status }, 502);
 
   const messages = await res.json();
-  const items = messages.map(m => {
+  const items = messages.filter(m => m.type === 0 || m.type === 19).map(m => {
     const embed = (m.embeds || [])[0] || {};
     const image = (m.attachments || []).find(a => (a.content_type || '').startsWith('image/'))?.url
       || embed.image?.url || embed.thumbnail?.url || null;
