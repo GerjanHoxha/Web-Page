@@ -221,7 +221,7 @@ window.firebaseApplications = {
 const rosterJoins = { list: [] };
 window.firebaseRoster = {
   get joins() { return rosterJoins.list; },
-  join: async ({ name, currentKingdom, power }, code) => {
+  join: async ({ name, rank, power }, code) => {
     if (!(await sdkReady)) throw Object.assign(new Error('Firebase is unavailable.'), { code: 'k500/unavailable' });
     const user = await authReady;
     if (!user) throw Object.assign(new Error('Not signed in.'), { code: 'k500/unavailable' });
@@ -229,7 +229,7 @@ window.firebaseRoster = {
       [`rosterJoinKeys/${user.uid}`]: String(code),
       [`rosterJoins/${user.uid}`]: {
         name: String(name).slice(0, 24),
-        currentKingdom: String(currentKingdom).slice(0, 40),
+        rank: String(rank),
         power: Number(power) || 0,
         ts: fb.serverTimestamp()
       }

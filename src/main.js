@@ -267,8 +267,12 @@ function renderLeadership() {
 }
 function afterLeadership() {}
 
-function renderRoster() { return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>WARRIOR ROSTER & LEADERBOARD</h1></div><section class="section"><div class="roster-controls glass-card"><div class="search-box"><input type="text" id="roster-search" placeholder="Search warrior name or kingdom..."></div><div class="filter-group"><select id="sort-filter"><option value="power">Sort by Might</option><option value="kills">Sort by Kills</option><option value="name">Sort by Name (A-Z)</option></select></div></div><div class="form-container glass-card roster-join" style="margin-bottom:24px"><h3>Join the Kingdom Roster</h3><p class="section-subtitle">Part of Kingdom 500? Add your name with the kingdom code.</p><form id="join-form"><div class="form-row"><div class="form-group"><label>In-Game Name *</label><input type="text" id="join-name" required maxlength="24"></div><div class="form-group"><label>Current Kingdom *</label><input type="text" id="join-kingdom" required maxlength="40" value="500"></div></div><div class="form-row"><div class="form-group"><label>Might</label><input type="text" id="join-might" maxlength="12" placeholder="e.g. 52M"></div><div class="form-group"><label>Kingdom Code *</label><input type="password" id="join-code" required maxlength="20" autocomplete="off"></div></div><button class="btn-primary-block" type="submit">⚔️ Add Me to the Roster</button></form><div id="join-status-msg" class="status-msg" style="display:none;"></div></div><div class="table-container glass-card"><table class="roster-table"><thead><tr><th>#</th><th>Player</th><th>Current Kingdom</th><th>Might</th><th>Status</th></tr></thead><tbody id="roster-tbody"></tbody></table></div></section></main>`; }
+function renderRoster() { return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>WARRIOR ROSTER & LEADERBOARD</h1></div><section class="section"><div class="roster-controls glass-card"><div class="search-box"><input type="text" id="roster-search" placeholder="Search warrior name or rank..."></div><div class="filter-group"><select id="sort-filter"><option value="power">Sort by Might</option><option value="kills">Sort by Kills</option><option value="name">Sort by Name (A-Z)</option></select></div></div><div class="form-container glass-card roster-join" style="margin-bottom:24px"><h3>Join the Kingdom Roster</h3><p class="section-subtitle">Part of Kingdom 500? Add your name with the kingdom code.</p><form id="join-form"><div class="form-row"><div class="form-group"><label>In-Game Name *</label><input type="text" id="join-name" required maxlength="24"></div><div class="form-group"><label>Rank *</label><select id="join-rank" required><option value="">Choose rank…</option><option>R1</option><option>R2</option><option>R3</option><option>R4</option><option>R5</option></select></div></div><div class="form-row"><div class="form-group"><label>Might</label><input type="text" id="join-might" maxlength="12" placeholder="e.g. 52M"></div><div class="form-group"><label>Kingdom Code *</label><input type="password" id="join-code" required maxlength="20" autocomplete="off"></div></div><button class="btn-primary-block" type="submit">⚔️ Add Me to the Roster</button></form><div id="join-status-msg" class="status-msg" style="display:none;"></div></div><div class="table-container glass-card"><table class="roster-table"><thead><tr><th>#</th><th>Player</th><th>Rank</th><th>Might</th><th>Status</th></tr></thead><tbody id="roster-tbody"></tbody></table></div></section></main>`; }
 function afterRoster() { document.getElementById('join-form')?.addEventListener('submit', handleJoinSubmit); renderTable(); document.getElementById('roster-search')?.addEventListener('input', renderTable); document.getElementById('sort-filter')?.addEventListener('change', renderTable); }
+
+const RANKS = ['R1', 'R2', 'R3', 'R4', 'R5'];
+// Alliance rank (R1-R5). Older entries stored a position number in "rank", which is not shown.
+function rankOf(p) { return RANKS.includes(p.rank) ? p.rank : ''; }
 
 function renderTable() {
   const tbody = document.getElementById('roster-tbody');
@@ -276,13 +280,13 @@ function renderTable() {
   const search = (document.getElementById('roster-search')?.value || '').toLowerCase();
   const sort = document.getElementById('sort-filter')?.value || 'power';
   let list = [...players, ...(window.firebaseRoster?.joins || [])];
-  if (search) list = list.filter(p => ((p.name || '').toLowerCase().includes(search) || (p.currentKingdom || p.kingdom || '').toLowerCase().includes(search) || String(p.id || '').includes(search)));
+  if (search) list = list.filter(p => ((p.name || '').toLowerCase().includes(search) || rankOf(p).toLowerCase().includes(search) || String(p.id || '').includes(search)));
   list.sort((a, b) => sort === 'name' ? (a.name || '').localeCompare(b.name || '') : (sort === 'kills' ? (b.kills || 0) - (a.kills || 0) : (b.power || 0) - (a.power || 0)));
   if (!list.length) {
     tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted)">${search ? 'No warriors match your search.' : 'No warriors registered yet.'}</td></tr>`;
     return;
   }
-  tbody.innerHTML = list.map((p, i) => `<tr><td style="font-weight:700;color:var(--gold)">#${i + 1}</td><td><strong>${esc(p.name || 'Unknown')}</strong></td><td>${esc(p.currentKingdom || p.kingdom || 'Unassigned')}</td><td style="color:var(--gold-light);font-weight:600">${esc(formatNumber(Number(p.power) || 0))}</td><td><span class="status-indicator"><span class="status-dot"></span> ${esc(p.status || 'Ready')}</span></td></tr>`).join('');
+  tbody.innerHTML = list.map((p, i) => `<tr><td style="font-weight:700;color:var(--gold)">#${i + 1}</td><td><strong>${esc(p.name || 'Unknown')}</strong></td><td>${esc(rankOf(p) || '-')}</td><td style="color:var(--gold-light);font-weight:600">${esc(formatNumber(Number(p.power) || 0))}</td><td><span class="status-indicator"><span class="status-dot"></span> ${esc(p.status || 'Ready')}</span></td></tr>`).join('');
 }
 
 function parseMight(text, fallback = 0) {
@@ -295,17 +299,17 @@ function parseMight(text, fallback = 0) {
 function handleJoinSubmit(e) {
   e.preventDefault();
   const name = document.getElementById('join-name')?.value.trim();
-  const kingdom = document.getElementById('join-kingdom')?.value.trim();
+  const rank = document.getElementById('join-rank')?.value;
   const code = document.getElementById('join-code')?.value.trim();
   const power = parseMight(document.getElementById('join-might')?.value.trim());
   const msg = document.getElementById('join-status-msg');
   const button = document.querySelector('#join-form button[type="submit"]');
   const show = text => { if (msg) { msg.style.display = 'block'; msg.textContent = text; } };
-  if (!name || !kingdom || !code) { show('❌ Please fill in your name, kingdom and the kingdom code.'); return; }
+  if (!name || !RANKS.includes(rank) || !code) { show('❌ Please fill in your name, rank and the kingdom code.'); return; }
   if (!window.firebaseRoster) { show('❌ The roster is unavailable right now. Please try again later.'); return; }
   if (button) button.disabled = true;
   // The code is checked by the database rules, so it never appears in the page source.
-  window.firebaseRoster.join({ name, currentKingdom: kingdom, power }, code).then(() => {
+  window.firebaseRoster.join({ name, rank, power }, code).then(() => {
     show(`✅ Welcome to the roster, ${name}!`);
     document.getElementById('join-code').value = '';
   }).catch(error => {
