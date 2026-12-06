@@ -192,12 +192,16 @@ window.firebaseChat = {
   },
   send: async ({ nick, text }) => {
     if (!(await sdkReady)) throw new Error('Firebase is unavailable.');
-    const user = await authReady;
+    await authReady;
+    // Use whoever is signed in right now (an admin login replaces the anonymous visitor);
+    // the rules require this uid to match the account that writes the message.
+    const user = fb.auth.currentUser;
+    if (!user) throw Object.assign(new Error('Not signed in to Firebase.'), { code: 'k500/no-auth' });
     await fb.push(fb.ref(db, 'chat/messages'), {
       nick: String(nick).slice(0, 16),
       text: String(text).slice(0, 200),
       ts: fb.serverTimestamp(),
-      uid: user?.uid || ''
+      uid: user.uid
     });
   }
 };
