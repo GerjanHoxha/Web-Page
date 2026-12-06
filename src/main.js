@@ -8,7 +8,7 @@ import { AudioEngine } from './audio.js';
 import { I18nEngine } from './i18n.js';
 import { AdminEngine } from './admin.js';
 import { renderNews, afterNews } from './news.js';
-import { leaders, defaultStats } from './data.js';
+import { leaders, councilPhotos, defaultStats } from './data.js';
 
 const PLAYER_STORAGE_KEY = 'k500_players';
 const CHAT_STORAGE_KEY = 'k500_chat';
@@ -258,11 +258,22 @@ function renderStats() {
 }
 function afterStats() { animateStats(document.querySelector('.stats-grid')); }
 
+// The council photos are stored in 4K. On the page a card is at most ~600px wide,
+// so Unsplash photos are fetched at 1200px (sharp on retina screens, far lighter).
+function displayPhoto(url) {
+  if (!url || !url.startsWith('https://images.unsplash.com/')) return url;
+  return url.replace(/([?&])w=\d+/, '$1w=1200');
+}
+
 function renderLeadership() {
   let raw = window.firebaseData?.read('councilOfficers');
   if (!Array.isArray(raw)) { try { raw = JSON.parse(localStorage.getItem('k500_officers') || '[]'); } catch { raw = []; } }
   const officers = Array.isArray(raw) && raw.length ? raw : leaders;
-  const cards = Array.from({ length: 8 }, (_, i) => officers[i] || { name: 'Open Slot', role: 'Awaiting assignment', alliance: 'xHTx', desc: 'This council position is empty.' }).map(o => { const photo = safeImg(o.photo); const ally = esc(o.alliance || 'xHTx'); return `<div class="leader-card glass-card">${photo ? `<img src="${photo}" alt="${esc(o.name || 'Officer')}" class="officer-photo-img" onerror="this.style.display='none'">` : `<div class="leader-avatar">${esc(o.avatar || '👑')}</div>`}<div class="leader-role">${esc(o.role || 'Council Member')}</div><h3 class="leader-name">${esc(o.name || 'Open Slot')}</h3><span class="badge-tag badge-${ally.replace(/[^\w-]/g, '')}">${ally}</span><p class="card-text" style="margin-top:10px">${esc(o.desc || 'Council position pending update.')}</p></div>`; }).join('');
+  const cards = Array.from({ length: 8 }, (_, i) => officers[i] || { name: 'Open Slot', role: 'Awaiting assignment', alliance: 'xHTx', desc: 'This council position is empty.' }).map((o, i) => {
+    const photo = displayPhoto(safeImg(o.photo) || councilPhotos[i]);
+    const ally = esc(o.alliance || 'xHTx');
+    return `<div class="leader-card"><div class="leader-portrait">${photo ? `<img src="${photo}" alt="${esc(o.name || 'Council officer')}" class="officer-photo-img" loading="lazy" onerror="this.parentNode.classList.add('no-photo');this.remove()">` : ''}<div class="leader-avatar">${esc(o.avatar || '👑')}</div></div><div class="leader-role">${esc(o.role || 'Council Member')}</div><h3 class="leader-name">${esc(o.name || 'Open Slot')}</h3><span class="badge-tag badge-${ally.replace(/[^\w-]/g, '')}">${ally}</span><p class="card-text" style="margin-top:10px">${esc(o.desc || 'Council position pending update.')}</p></div>`;
+  }).join('');
   return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>KINGDOM COUNCIL & OFFICERS</h1><p class="section-subtitle">Meet the council members leading Kingdom 500.</p></div><section class="section"><div class="leadership-grid-8">${cards}</div></section></main>`;
 }
 function afterLeadership() {}
