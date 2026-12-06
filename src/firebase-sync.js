@@ -1,9 +1,28 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
+import { getAuth, onAuthStateChanged, signInAnonymously, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { getDatabase, ref, onValue, set, push } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js';
 import { firebaseConfig } from './firebase-config.js';
 
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
+const auth = getAuth(app);
+
+// Every visitor gets an anonymous Firebase identity so security rules can tell "a visitor" from "nobody".
+const authReady = new Promise(resolve => {
+  const stop = onAuthStateChanged(auth, user => {
+    if (user) { stop(); resolve(user); return; }
+    signInAnonymously(auth).catch(error => { console.error('[Kingdom 500 Firebase] anonymous sign-in failed', error); resolve(null); });
+  });
+});
+
+window.firebaseAuth = {
+  ready: authReady,
+  // Admin login: real Firebase email + password (replaces the client-side passcode).
+  login: async (email, password) => {
+    await signInWithEmailAndPassword(auth, email, password);
+  },
+  logout: async () => { await signOut(auth); await signInAnonymously(auth); }
+};
 
 const state = {
   stats: null,
@@ -109,6 +128,7 @@ window.firebaseData = {
     if (value === null || value === undefined || (typeof value === 'string' && !value.trim())) {
       throw new Error('Empty values are not allowed. Use a real value or delete via admin control.');
     }
+    await authReady;
     await set(ref(db, path), value);
     return value;
   },
@@ -118,6 +138,7 @@ window.firebaseData = {
       if (localKey) localStorage.setItem(localKey, JSON.stringify(value));
       return value;
     }
+    await authReady;
     await set(ref(db, `siteData/${section}`), value);
     state[section] = value;
     cacheFromLocal(section, value);
