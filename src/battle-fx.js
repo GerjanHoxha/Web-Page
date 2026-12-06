@@ -5,7 +5,7 @@
  * off for visitors who ask their device for reduced motion.
  */
 import { animate, inView, scroll, hover, press, stagger } from 'motion';
-import { startStorm } from './storm.js';
+import { startStorm, isLiteDevice } from './storm.js';
 import { wantsHeroVideo, startHeroVideo } from './hero-video.js';
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -116,7 +116,7 @@ export function initHero() {
   stops.push(parallax(hero));
 
   const sky = hero.querySelector('.hero-sky-fx');
-  const loop = (fn, min, max) => { const run = () => { fn(sky, hero); later(run, rand(min, max)); }; later(run, rand(min, max) / 2); };
+  const loop = (fn, min, max) => { const run = () => { if (!hero.classList.contains('is-offscreen') && !document.hidden) fn(sky, hero); later(run, rand(min, max)); }; later(run, rand(min, max) / 2); };
   loop(lightning, 4000, 9000);
   loop(ravens, 9000, 16000);
   loop(arrowVolley, 6000, 12000);
@@ -135,6 +135,15 @@ export function initHero() {
   const glow = animate(hero.querySelector('.axes'), { filter: ['drop-shadow(0 0 6px rgba(255,150,40,.4))', 'drop-shadow(0 0 26px rgba(255,170,60,.95))'] },
     { duration: 1.3, repeat: Infinity, repeatType: 'reverse', ease: 'easeInOut' });
   stops.push(() => glow.stop());
+
+  // Once the hero scrolls out of sight, freeze its looping animations so phones
+  // are not repainting torches, banners and the glowing crest nobody can see.
+  const io = new IntersectionObserver(([e]) => {
+    hero.classList.toggle('is-offscreen', !e.isIntersecting);
+    if (e.isIntersecting) glow.play(); else glow.pause();
+  });
+  io.observe(hero);
+  stops.push(() => io.disconnect());
 
   heroCleanup = () => { timers.forEach(clearTimeout); stops.forEach(s => s && s()); };
 }
@@ -268,9 +277,21 @@ function embers(hero) {
   const ctx = canvas?.getContext('2d');
   if (!ctx) return null;
   let w = 0, h = 0, raf = 0, visible = true, last = performance.now();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const lite = isLiteDevice();
+  // Phones draw the embers at 1x: they are soft glows, so extra pixels are wasted battery.
+  const dpr = lite ? 1 : Math.min(window.devicePixelRatio || 1, 2);
   const parts = [];
+  // One glowing ember is drawn once into a small sprite, then stamped for every particle.
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = 64;
+  const sc = sprite.getContext('2d');
+  const sg = sc.createRadialGradient(32, 32, 0, 32, 32, 32);
+  sg.addColorStop(0, 'rgba(255,220,140,1)');
+  sg.addColorStop(0.4, 'rgba(255,120,40,0.6)');
+  sg.addColorStop(1, 'rgba(255,80,20,0)');
+  sc.fillStyle = sg; sc.fillRect(0, 0, 64, 64);
   const resize = () => {
+    if (hero.clientWidth === w && hero.clientHeight === h) return;
     w = hero.clientWidth; h = hero.clientHeight;
     canvas.width = w * dpr; canvas.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -289,14 +310,11 @@ function embers(hero) {
       p.life += dt; p.sway += dt * 2;
       p.y -= p.vy * dt; p.x += (p.vx + Math.sin(p.sway) * 18) * dt;
       if (p.life > p.max || p.y < -10) { parts[i] = spawn(); continue; }
-      const a = Math.sin(Math.PI * (p.life / p.max));
-      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 4);
-      g.addColorStop(0, `rgba(255,220,140,${a})`);
-      g.addColorStop(0.4, `rgba(255,120,40,${a * 0.6})`);
-      g.addColorStop(1, 'rgba(255,80,20,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 4, 0, Math.PI * 2); ctx.fill();
+      const s = p.r * 4;
+      ctx.globalAlpha = Math.sin(Math.PI * (p.life / p.max));
+      ctx.drawImage(sprite, p.x - s, p.y - s, s * 2, s * 2);
     }
+    ctx.globalAlpha = 1;
     raf = visible && !document.hidden ? requestAnimationFrame(frame) : 0;
   };
   const wake = () => { if (!raf && visible && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } };
