@@ -31,6 +31,7 @@ window.addEventListener('firebase-data-updated', (event) => {
   if (section === 'councilOfficers' && window._currentPage === 'leadership') navigate('leadership');
   if (section === 'stats' && (window._currentPage === 'stats' || window._currentPage === 'home')) navigate(window._currentPage, { replace: true });
   if (section === 'activityFeed' && window._currentPage === 'home') renderActivityFeed();
+  if (section === 'gallery' && window._currentPage === 'home') renderGallery();
 });
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -182,6 +183,11 @@ function renderHome() {
         <button class="portal-card" type="button" onclick="navigateSPA('apply')"><span class="portal-icon" aria-hidden="true">ᚱ</span><h3>Join the Raid</h3><p>Register your warrior and sail with the next migration.</p><span class="portal-btn">Apply</span></button>
       </div>
     </section>
+    <section class="section gallery-section" id="gallery" hidden>
+      <div class="section-header"><h2>Saga in Pictures</h2></div>
+      <div class="gallery-grid" id="gallery-grid"></div>
+      <p class="gallery-credit">Viking Rise images © IGG. Shared by the Kingdom 500 community.</p>
+    </section>
     <section class="section two-col-section" id="chat">
       <div class="chat-col"><div class="section-header align-left"><h2>Mead Hall Chat</h2></div><div class="chat-box"><div class="chat-messages" id="chat-messages" aria-live="polite"></div><form class="chat-input-form" id="chat-form"><label class="sr-only" for="chat-nick">Warrior name</label><input type="text" id="chat-nick" placeholder="Your warrior name" maxlength="16"><label class="sr-only" for="chat-text">Message</label><input type="text" id="chat-text" placeholder="Speak, warrior…" maxlength="200" required><button class="btn-gold-sm" type="submit">Send</button></form></div></div>
       <div class="activity-feed-col"><div class="section-header align-left"><h2>War Horn</h2></div><div class="activity-feed" id="activity-feed" aria-live="polite"></div></div>
@@ -193,7 +199,43 @@ function afterHome() {
   initHero();
   initChat();
   renderActivityFeed();
+  renderGallery();
   animateStats(document.querySelector('.stat-strip'));
+}
+
+function renderGallery() {
+  const section = document.getElementById('gallery');
+  const grid = document.getElementById('gallery-grid');
+  if (!section || !grid) return;
+  let items = window.firebaseData?.read?.('gallery');
+  if (!items) { try { items = JSON.parse(localStorage.getItem('k500_gallery') || '[]'); } catch { items = []; } }
+  items = (Array.isArray(items) ? items : Object.values(items || {})).filter(g => safeImg(g?.url));
+  section.hidden = !items.length;
+  grid.innerHTML = items.map((g, i) => `<figure class="gallery-item"><button type="button" class="gallery-open" data-i="${i}" aria-label="View ${esc(g.caption || 'photo ' + (i + 1))}"><img src="${safeImg(g.url)}" alt="${esc(g.caption || '')}" loading="lazy"></button>${g.caption ? `<figcaption>${esc(g.caption)}</figcaption>` : ''}</figure>`).join('');
+  grid.querySelectorAll('.gallery-open').forEach(btn => btn.addEventListener('click', () => openLightbox(items, Number(btn.dataset.i))));
+}
+
+function openLightbox(items, index) {
+  let i = index;
+  const box = document.createElement('div');
+  box.className = 'lightbox';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.innerHTML = `<button type="button" class="lightbox-close" aria-label="Close">&times;</button><button type="button" class="lightbox-nav prev" aria-label="Previous photo">‹</button><figure><img alt=""><figcaption></figcaption></figure><button type="button" class="lightbox-nav next" aria-label="Next photo">›</button>`;
+  const img = box.querySelector('img');
+  const cap = box.querySelector('figcaption');
+  const show = () => { img.src = safeImg(items[i].url); img.alt = items[i].caption || ''; cap.textContent = items[i].caption || ''; };
+  const step = d => { i = (i + d + items.length) % items.length; show(); };
+  const close = () => { document.removeEventListener('keydown', onKey); box.remove(); };
+  const onKey = e => { if (e.key === 'Escape') close(); if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); };
+  box.addEventListener('click', e => { if (e.target === box) close(); });
+  box.querySelector('.lightbox-close').addEventListener('click', close);
+  box.querySelector('.prev').addEventListener('click', () => step(-1));
+  box.querySelector('.next').addEventListener('click', () => step(1));
+  document.addEventListener('keydown', onKey);
+  show();
+  document.body.append(box);
+  box.querySelector('.lightbox-close').focus();
 }
 
 function renderActivityFeed() {

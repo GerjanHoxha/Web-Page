@@ -195,6 +195,26 @@ button:disabled { opacity: .6; cursor: progress; }
 .feed-time { font-size: .8rem; font-weight: 700; color: var(--ember); }
 .empty-note { margin: auto; padding: 18px 0; text-align: center; color: var(--text-muted); }
 
+/* ---------- Home gallery: slightly faded game shots ---------- */
+.gallery-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.gallery-item { position: relative; margin: 0; overflow: hidden; border: 3px solid var(--wood-edge); box-shadow: var(--panel-shadow); background: var(--wood-dark); }
+.gallery-open { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; aspect-ratio: 16 / 10; }
+.gallery-open img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: .72; filter: sepia(.35) saturate(.75) brightness(.9); transition: opacity .4s, filter .4s, transform .6s; }
+.gallery-item::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 60px rgba(18,13,10,.85); }
+.gallery-item:hover .gallery-open img, .gallery-open:focus-visible img { opacity: 1; filter: none; transform: scale(1.04); }
+.gallery-item figcaption { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; padding: 18px 12px 8px; font-family: var(--font-heading); font-size: .75rem; letter-spacing: .14em; text-transform: uppercase; color: #e9dcc2; background: linear-gradient(transparent, rgba(12,8,6,.85)); }
+.gallery-credit { margin-top: 12px; text-align: center; font-size: .75rem; color: var(--text-muted); }
+.lightbox { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 20px; background: rgba(8,5,3,.92); }
+.lightbox figure { margin: 0; max-width: min(1200px, 88vw); text-align: center; }
+.lightbox img { max-width: 100%; max-height: 80vh; border: 3px solid var(--bronze); box-shadow: 0 20px 60px rgba(0,0,0,.7); }
+.lightbox figcaption { margin-top: 10px; font-family: var(--font-heading); font-size: .8rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.lightbox-close, .lightbox-nav { width: 48px; height: 48px; flex: none; cursor: pointer; font-size: 1.8rem; line-height: 1; color: var(--gold); background: var(--wood-dark); border: 2px solid var(--bronze); }
+.lightbox-close { position: absolute; top: 16px; right: 16px; }
+.gallery-edit-item { display: flex; gap: 14px; align-items: flex-start; }
+.gallery-edit-preview { width: 110px; height: 70px; object-fit: cover; border: 2px solid var(--bronze); flex: none; }
+.gallery-upload { cursor: pointer; flex: 0 0 auto !important; }
+@media (max-width: 760px) { .lightbox-nav { position: absolute; bottom: 20px; } .lightbox-nav.prev { left: 20px; } .lightbox-nav.next { right: 20px; } }
+
 /* ---------- Sub pages ---------- */
 .subpage-content { padding-top: 40px; }
 .subpage-header { text-align: center; padding: 26px 0 6px; }

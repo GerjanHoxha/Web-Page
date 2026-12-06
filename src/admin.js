@@ -61,6 +61,7 @@ export class AdminEngine {
     document.getElementById('save-officers-btn')?.addEventListener('click', () => this._saveOfficers());
     document.getElementById('add-player-btn')?.addEventListener('click', () => this._addPlayer());
     document.getElementById('save-activity-btn')?.addEventListener('click', () => this._saveActivityFeed());
+    document.getElementById('save-gallery-btn')?.addEventListener('click', () => this._saveGallery());
     document.getElementById('export-csv-btn')?.addEventListener('click', () => this._exportCSV());
     document.getElementById('clear-feed-btn')?.addEventListener('click', () => this._clearActivityFeed());
   }
@@ -89,6 +90,7 @@ export class AdminEngine {
     if (this.panelBox) this.panelBox.style.display = 'block';
     this._loadStats();
     this._renderOfficers();
+    this._renderGallery();
     this._loadDuty();
     this._loadActivityFeed();
     window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'activityFeed' } }));
@@ -162,6 +164,61 @@ export class AdminEngine {
           <input type="text" id="off-desc-${i}" value="${esc(o.desc)}" placeholder="Short description">
         </div>
       </div>`).join('');
+  }
+
+  _renderGallery() {
+    const container = document.getElementById('gallery-editor-list');
+    if (!container) return;
+    const saved = asList(window.firebaseData?.read?.('gallery') || readLocal('k500_gallery', []));
+    const slots = Array.from({ length: 8 }, (_, i) => saved[i] || { url: '', caption: '' });
+    container.innerHTML = slots.map((g, i) => `
+      <div class="officer-edit-item gallery-edit-item">
+        <img class="gallery-edit-preview" id="gal-prev-${i}" alt="" ${g.url ? `src="${esc(g.url)}"` : 'hidden'}>
+        <div style="flex:1;min-width:0">
+          <h4 style="color:var(--gold);margin-bottom:8px">Photo #${i + 1}</h4>
+          <div class="form-row">
+            <input type="text" id="gal-url-${i}" value="${esc(g.url && !g.url.startsWith('data:') ? g.url : '')}" placeholder="https://… image link" aria-label="Photo ${i + 1} link">
+            <label class="btn-outline-sm gallery-upload">Upload<input type="file" accept="image/*" id="gal-file-${i}" hidden></label>
+          </div>
+          <input type="text" id="gal-cap-${i}" value="${esc(g.caption)}" maxlength="60" placeholder="Short caption" aria-label="Photo ${i + 1} caption" style="width:100%;margin-top:8px">
+        </div>
+      </div>`).join('');
+    // Uploaded images are kept here (data URLs are too long to show in the text box).
+    this._galleryData = slots.map(g => (g.url && g.url.startsWith('data:') ? g.url : ''));
+    slots.forEach((_, i) => {
+      const urlIn = document.getElementById(`gal-url-${i}`);
+      const prev = document.getElementById(`gal-prev-${i}`);
+      urlIn?.addEventListener('input', () => {
+        this._galleryData[i] = '';
+        const v = urlIn.value.trim();
+        if (v.startsWith('https://')) { prev.src = v; prev.hidden = false; } else if (!v) { prev.hidden = true; }
+      });
+      document.getElementById(`gal-file-${i}`)?.addEventListener('change', async e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const data = await shrinkImage(file, 1280, 0.78);
+          this._galleryData[i] = data;
+          urlIn.value = '';
+          prev.src = data; prev.hidden = false;
+        } catch { this._toast('❌ That file could not be read as an image.'); }
+      });
+    });
+  }
+
+  _saveGallery() {
+    const items = Array.from({ length: 8 }, (_, i) => ({
+      url: this._galleryData?.[i] || document.getElementById(`gal-url-${i}`)?.value.trim() || '',
+      caption: document.getElementById(`gal-cap-${i}`)?.value.trim() || ''
+    }));
+    try { localStorage.setItem('k500_gallery', JSON.stringify(items)); } catch {}
+    if (window.firebaseData?.writeSection) {
+      window.firebaseData.writeSection('gallery', items).catch(error => {
+        this._toast('❌ Gallery save failed: ' + (error?.message || 'Firebase unavailable'));
+      });
+    }
+    this._toast('✅ Gallery saved!');
+    this.audio?.playClick();
   }
 
   _saveOfficers() {
@@ -349,4 +406,22 @@ export class AdminEngine {
     document.body.appendChild(t);
     setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity 0.3s'; setTimeout(() => t.remove(), 300); }, 3000);
   }
+}
+
+/** Shrink an uploaded image so it fits in the database: longest side at most `max` px, saved as JPEG. */
+function shrinkImage(file, max, quality) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('not an image')); };
+    img.src = url;
+  });
 }
