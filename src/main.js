@@ -10,6 +10,7 @@ import { AdminEngine } from './admin.js';
 import { renderNews, afterNews } from './news.js';
 import { leaders, councilPhotos, defaultStats, defaultGallery } from './data.js';
 import { renderWhySaga, initWhySaga } from './why-saga.js';
+import { scheduleDesignOffer } from './design-offer.js';
 import { renderOpinions, initOpinions } from './opinions.js';
 import { renderFeatures, renderExtrasShells, fillExtras, renderCommunityLinks } from './extras.js';
 
@@ -60,6 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('hashchange', onUrlChange);
   window.addEventListener('popstate', onUrlChange);
   navigate(pageFromHash(), { replace: true });
+  scheduleDesignOffer();
 });
 
 const PAGES = ['home', 'why', 'stats', 'leadership', 'roster', 'news', 'apply'];
