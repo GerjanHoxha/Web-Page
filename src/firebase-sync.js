@@ -55,6 +55,7 @@ const state = {
   dutyLog: null,
   activityFeed: null,
   gallery: null,
+  extras: null,
   chatMessages: []
 };
 
@@ -80,7 +81,8 @@ const sectionKeys = {
   dutyLog: 'k500_duty_log',
   activityFeed: 'k500_activity_feed',
   stats: 'k500_custom_stats',
-  gallery: 'k500_gallery'
+  gallery: 'k500_gallery',
+  extras: 'k500_extras'
 };
 
 function safeJson(value) {
@@ -137,7 +139,7 @@ function listen(section) {
 
 sdkReady.then(ok => {
   if (!ok) return;
-  ['councilOfficers', 'warriors', 'dutyLog', 'activityFeed', 'stats', 'gallery'].forEach(listen);
+  ['councilOfficers', 'warriors', 'dutyLog', 'activityFeed', 'stats', 'gallery', 'extras'].forEach(listen);
 });
 
 window.firebaseData = {

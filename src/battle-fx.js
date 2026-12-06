@@ -33,7 +33,7 @@ export function enterPage(container, page) {
   if (head) animate(head, { opacity: [0, 1], scale: [1.25, 1], filter: ['blur(6px)', 'blur(0px)'] }, { duration: 0.6, ease: [0.2, 0.9, 0.3, 1.2] });
 
   // Groups of cards march in one after another when they come into view.
-  container.querySelectorAll('.portal-grid, .gallery-grid, .cards-grid, .stats-grid, .leadership-grid-8, .stat-strip, .two-col-section, .news-list').forEach(group => {
+  container.querySelectorAll('.portal-grid, .gallery-grid, .feature-grid, .hero-card-grid, .cards-grid, .stats-grid, .leadership-grid-8, .stat-strip, .two-col-section, .news-list').forEach(group => {
     const items = [...group.children];
     if (!items.length) return;
     items.forEach(el => { el.style.opacity = '0'; });
