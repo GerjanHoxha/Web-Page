@@ -64,6 +64,7 @@ export class AdminEngine {
     document.getElementById('save-activity-btn')?.addEventListener('click', () => this._saveActivityFeed());
     document.getElementById('save-gallery-btn')?.addEventListener('click', () => this._saveGallery());
     document.getElementById('save-extras-btn')?.addEventListener('click', () => this._saveExtras());
+    document.getElementById('refresh-opinions-btn')?.addEventListener('click', () => this._loadOpinions());
     document.getElementById('export-csv-btn')?.addEventListener('click', () => this._exportCSV());
     document.getElementById('clear-feed-btn')?.addEventListener('click', () => this._clearActivityFeed());
   }
@@ -94,6 +95,7 @@ export class AdminEngine {
     this._renderOfficers();
     this._renderGallery();
     this._renderExtras();
+    this._loadOpinions();
     this._loadDuty();
     this._loadActivityFeed();
     window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'activityFeed' } }));
@@ -223,6 +225,30 @@ export class AdminEngine {
     }
     this._toast('✅ Gallery saved!');
     this.audio?.playClick();
+  }
+
+  async _loadOpinions() {
+    const box = document.getElementById('opinions-admin-list');
+    if (!box) return;
+    box.textContent = 'Loading…';
+    let officers = window.firebaseData?.read?.('councilOfficers');
+    if (!Array.isArray(officers) || !officers.length) officers = leaders;
+    try {
+      const list = await window.firebaseOpinions.listAll();
+      if (!list.length) { box.innerHTML = '<p style="color:var(--text-muted)">No notes yet.</p>'; return; }
+      box.innerHTML = list.map(n => `<div class="officer-edit-item" style="display:flex;gap:12px;align-items:flex-start;margin-bottom:8px">
+          <div style="flex:1;min-width:0"><strong style="color:var(--gold)">${esc(officers[n.slot]?.name || 'Slot ' + (Number(n.slot) + 1))}</strong>
+          <span style="color:var(--text-muted);font-size:.8rem"> · ${esc(n.nick || 'Anonymous')}${n.ts ? ' · ' + esc(new Date(n.ts).toLocaleString()) : ''}</span>
+          <p style="margin-top:4px">${esc(n.text)}</p></div>
+          <button class="btn-outline-sm" type="button" data-slot="${esc(n.slot)}" data-id="${esc(n.id)}">Delete</button></div>`).join('');
+      box.querySelectorAll('button[data-id]').forEach(btn => btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try { await window.firebaseOpinions.remove(btn.dataset.slot, btn.dataset.id); btn.closest('.officer-edit-item').remove(); this._toast('🗑️ Note deleted'); }
+        catch (e) { btn.disabled = false; this._toast('❌ Delete failed: ' + (e?.message || 'check the database rules')); }
+      }));
+    } catch (e) {
+      box.innerHTML = `<p style="color:var(--text-muted)">Could not load notes: ${esc(e?.message || 'Firebase unavailable')}</p>`;
+    }
   }
 
   _renderExtras() {

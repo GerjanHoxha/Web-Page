@@ -202,6 +202,47 @@ window.firebaseChat = {
   }
 };
 
+// ---- Opinion notes about each council leader: opinions/<slot>/<id> ----
+const OPINION_LIMIT = 12;
+const localOpinions = () => { try { return JSON.parse(localStorage.getItem('k500_opinions') || '{}'); } catch { return {}; } };
+window.firebaseOpinions = {
+  get live() { return !!db; },
+  // Calls onNotes(list) with the newest notes (oldest first) for one leader. Returns an unsubscribe function.
+  watch: async (slot, onNotes) => {
+    if (!(await sdkReady)) { onNotes((localOpinions()[slot] || []).slice(-OPINION_LIMIT)); return () => {}; }
+    await authReady;
+    const q = fb.query(fb.ref(db, `opinions/${slot}`), fb.orderByChild('ts'), fb.limitToLast(OPINION_LIMIT));
+    return fb.onValue(q, snapshot => {
+      const list = [];
+      snapshot.forEach(child => { list.push({ id: child.key, ...child.val() }); });
+      onNotes(list);
+    }, error => logError('Opinion listener failed', error));
+  },
+  post: async (slot, { nick, text }) => {
+    const entry = { nick: String(nick || 'Anonymous').slice(0, 16), text: String(text).slice(0, 140) };
+    if (!(await sdkReady)) {
+      const all = localOpinions();
+      all[slot] = [...(all[slot] || []), { id: 'l' + Date.now(), ...entry, ts: Date.now() }].slice(-OPINION_LIMIT);
+      localStorage.setItem('k500_opinions', JSON.stringify(all));
+      return;
+    }
+    const user = await authReady;
+    await fb.push(fb.ref(db, `opinions/${slot}`), { ...entry, ts: fb.serverTimestamp(), uid: user?.uid || '' });
+  },
+  // Admin only: every note, newest first.
+  listAll: async () => {
+    if (!(await sdkReady)) throw new Error('Firebase is unavailable.');
+    const snapshot = await fb.get(fb.ref(db, 'opinions'));
+    const list = [];
+    snapshot.forEach(leader => { leader.forEach(n => { list.push({ slot: leader.key, id: n.key, ...n.val() }); }); });
+    return list.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  },
+  remove: async (slot, id) => {
+    if (!(await sdkReady)) throw new Error('Firebase is unavailable.');
+    await fb.remove(fb.ref(db, `opinions/${slot}/${id}`));
+  }
+};
+
 // ---- Migration applications: visitors can add one, only the admin can read them ----
 window.firebaseApplications = {
   submit: async (entry) => {
