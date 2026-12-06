@@ -93,20 +93,16 @@ button:disabled { opacity: .6; cursor: progress; }
 
 /* ---------- Hero: the battle scene ---------- */
 .hero { position: relative; isolation: isolate; overflow: hidden; min-height: min(860px, 100svh); padding: clamp(40px, 7vh, 72px) 20px 220px; display: flex; justify-content: center;
-  background: linear-gradient(180deg, #1b1430 0%, #3b1f2e 22%, #5b2a2a 40%, #c2562a 62%, #3a1a10 80%, var(--night) 100%); }
+  background: linear-gradient(180deg, #07090d 0%, #1a1e25 45%, #0b1416 60%, #050809 100%); }
+.hero-storm { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hero-scene, .hero-scene * { pointer-events: none; }
 .hero-scene { position: absolute; inset: 0; z-index: -1; }
-.hero-sun { position: absolute; left: 50%; bottom: 300px; width: 420px; height: 420px; margin-left: -210px; border-radius: 50%;
-  background: radial-gradient(circle, rgba(255,214,140,.55), rgba(255,140,60,.18) 45%, transparent 70%); animation: sun-breathe 7s ease-in-out infinite alternate; }
-.hero-mountains { position: absolute; left: -5%; width: 110%; bottom: 250px; height: 260px; }
-.hero-mountains.near { bottom: 200px; height: 180px; }
-.hero-sea { position: absolute; left: 0; right: 0; bottom: 140px; height: 110px; background: linear-gradient(#3f2418, #1e120c 70%, var(--night)); }
-.hero-sea i { position: absolute; left: -10%; width: 120%; height: 2px; background: rgba(255,170,90,.25); animation: sea-shimmer 6s ease-in-out infinite alternate; }
-.hero-sea i:nth-child(1) { top: 18px; } .hero-sea i:nth-child(2) { top: 44px; opacity: .6; animation-delay: -2s; } .hero-sea i:nth-child(3) { top: 72px; opacity: .35; animation-delay: -4s; }
-.hero-ship { position: absolute; left: 0; bottom: 196px; width: 300px; will-change: transform; }
-.hero-ship svg { width: 100%; height: auto; animation: ship-bob 3.6s ease-in-out infinite; transform-origin: 50% 80%; }
-.hero-fog { position: absolute; left: -15%; right: -15%; bottom: 120px; height: 180px;
-  background: radial-gradient(ellipse at 30% 50%, rgba(210,180,160,.2), transparent 60%), radial-gradient(ellipse at 75% 60%, rgba(210,180,160,.16), transparent 60%);
+.hero-ship { position: absolute; left: 0; bottom: 17%; -webkit-mask-image: linear-gradient(to top, transparent 4%, #000 24%); mask-image: linear-gradient(to top, transparent 4%, #000 24%); width: clamp(240px, 34vw, 460px); opacity: 0; will-change: transform; filter: drop-shadow(0 6px 14px rgba(0,0,0,.6)); }
+.hero-ship svg { display: block; width: 100%; height: auto; }
+.ship-spray { position: absolute; left: -6%; bottom: 18%; width: 34%; height: 40%; border-radius: 50%; background: radial-gradient(ellipse at 70% 70%, rgba(200,210,215,.55), transparent 65%); filter: blur(6px); animation: spray 1.6s ease-in-out infinite; }
+@keyframes spray { 0%,100% { opacity: .25; transform: scale(.8); } 50% { opacity: .8; transform: scale(1.15) translateY(-8px); } }
+.hero-fog { position: absolute; left: -15%; right: -15%; bottom: 30%; height: 180px;
+  background: radial-gradient(ellipse at 30% 50%, rgba(170,180,190,.12), transparent 60%), radial-gradient(ellipse at 75% 60%, rgba(170,180,190,.1), transparent 60%);
   animation: fog-drift 16s ease-in-out infinite alternate; }
 .hero-embers { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hero-flash { position: absolute; inset: 0; background: radial-gradient(ellipse at 60% 10%, rgba(220,230,255,.85), rgba(160,170,255,.25) 50%, transparent 80%); opacity: 0; }
@@ -329,9 +325,6 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
   .hero-motto { letter-spacing: .14em; }
   .hero-btn-group { flex-direction: column; width: 100%; max-width: 340px; }
   .shield-wall .shield { width: 86px; height: 86px; margin: 0 -10px; }
-  .hero-ship { width: 200px; bottom: 170px; }
-  .hero-mountains { bottom: 210px; } .hero-mountains.near { bottom: 170px; }
-  .hero-sea { bottom: 110px; }
   .portal-grid { grid-template-columns: 1fr; }
   .stat-strip { grid-template-columns: 1fr; gap: 10px; padding: 0 16px; }
   .stat-strip .stat-card { padding: 14px 10px; }

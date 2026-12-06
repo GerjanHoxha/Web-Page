@@ -5,6 +5,7 @@
  * off for visitors who ask their device for reduced motion.
  */
 import { animate, inView, scroll, hover, press, stagger } from 'motion';
+import { startStorm } from './storm.js';
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const rand = (min, max) => min + Math.random() * (max - min);
@@ -101,16 +102,19 @@ export function initHero() {
   const later = (fn, ms) => timers.push(setTimeout(fn, ms));
 
   splitTitle(hero.querySelector('h1'));
-  if (reduced()) { heroCleanup = () => timers.forEach(clearTimeout); return; }
+  const storm = startStorm(hero.querySelector('.hero-storm'));
+  if (storm) stops.push(() => storm.stop());
+  if (reduced()) { storm?.still(); heroCleanup = () => { timers.forEach(clearTimeout); stops.forEach(s => s && s()); }; return; }
+  hero.storm = storm;
 
   entrance(hero);
-  stops.push(sailShip(hero));
+  stops.push(sailOnce(hero));
   stops.push(embers(hero));
   stops.push(parallax(hero));
 
   const sky = hero.querySelector('.hero-sky-fx');
   const loop = (fn, min, max) => { const run = () => { fn(sky, hero); later(run, rand(min, max)); }; later(run, rand(min, max) / 2); };
-  loop(lightning, 7000, 15000);
+  loop(lightning, 4000, 9000);
   loop(ravens, 9000, 16000);
   loop(arrowVolley, 6000, 12000);
 
@@ -159,25 +163,29 @@ function entrance(hero) {
   });
 }
 
-function sailShip(hero) {
+/** When the page opens, a longship crosses the stormy sea once, pitching in the swell, then is gone. */
+function sailOnce(hero) {
   const ship = hero.querySelector('.hero-ship');
   if (!ship) return null;
-  const width = () => hero.clientWidth;
-  let ctrl;
-  const go = () => {
-    ctrl = animate(ship, { x: [-340, width() + 40] }, { duration: Math.max(28, width() / 32), ease: 'linear' });
-    ctrl.then(() => { if (ctrl) go(); });
-  };
-  go();
-  return () => { const c = ctrl; ctrl = null; c?.stop(); };
+  const w = hero.clientWidth;
+  const shipW = ship.offsetWidth || 400;
+  const duration = Math.max(14, w / 90);
+  const steps = 12;
+  const xs = [], ys = [], rot = [];
+  for (let i = 0; i <= steps; i++) {
+    xs.push(-shipW - 40 + (w + shipW * 2 + 80) * (i / steps));
+    ys.push(Math.sin(i * 1.3) * 16 + Math.sin(i * 0.55) * 10);
+    rot.push(Math.sin(i * 1.3 + 0.9) * 5);
+  }
+  const ctrl = animate(ship, { x: xs, y: ys, rotate: rot, opacity: [0, 1, ...Array(steps - 3).fill(1), 1, 0] }, { duration, ease: 'linear', delay: 0.8 });
+  ctrl.then(() => ship.remove());
+  return () => ctrl.stop();
 }
 
 function parallax(hero) {
   const opts = { target: hero, offset: ['start start', 'end start'] };
   const parts = [
-    [hero.querySelector('.hero-mountains.far'), { y: [0, 90] }],
-    [hero.querySelector('.hero-mountains.near'), { y: [0, 50] }],
-    [hero.querySelector('.hero-sun'), { y: [0, 140], scale: [1, 1.3] }],
+    [hero.querySelector('.hero-storm'), { y: [0, 120] }],
     [hero.querySelector('.hero-center'), { y: [0, 160], opacity: [1, 0] }],
     [hero.querySelector('.shield-wall'), { y: [0, -40] }],
   ].filter(([el]) => el);
@@ -187,8 +195,9 @@ function parallax(hero) {
 
 function lightning(sky, hero) {
   const flash = hero.querySelector('.hero-flash');
-  animate(flash, { opacity: [0, 0.9, 0.1, 0.6, 0] }, { duration: 0.7, times: [0, 0.08, 0.2, 0.3, 1] });
   const x = rand(10, 85);
+  hero.storm?.flash(x / 100);
+  animate(flash, { opacity: [0, 0.45, 0.05, 0.3, 0] }, { duration: 0.7, times: [0, 0.08, 0.2, 0.3, 1] });
   const bolt = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   bolt.setAttribute('viewBox', '0 0 140 360');
   bolt.setAttribute('class', 'hero-bolt');
@@ -200,7 +209,6 @@ function lightning(sky, hero) {
   const path = bolt.querySelector('path');
   animate(path, { pathLength: [0, 1] }, { duration: 0.18, ease: 'easeIn' });
   animate(bolt, { opacity: [0, 1, 0.3, 1, 0] }, { duration: 0.8 }).then(() => bolt.remove());
-  animate(hero.querySelectorAll('.hero-mountains'), { filter: ['brightness(2.2)', 'brightness(1)'] }, { duration: 0.6 });
 }
 
 const RAVEN = '<svg viewBox="0 0 54 30" fill="currentColor"><path class="wing" d="M27 16 C18 2 8 2 0 8 C10 8 18 12 24 18Z"/><path class="wing" d="M27 16 C36 2 46 2 54 8 C44 8 36 12 30 18Z"/><ellipse cx="27" cy="18" rx="6" ry="4"/><path d="M32 17 l6 -1 -5 3z"/></svg>';
@@ -266,7 +274,7 @@ function embers(hero) {
   };
   const spawn = () => ({ x: rand(0, w), y: h + rand(0, 40), r: rand(1, 3.2), vy: rand(25, 70), vx: rand(-10, 25), life: 0, max: rand(5, 11), sway: rand(0, 6.28) });
   resize();
-  const count = w < 700 ? 40 : 90;
+  const count = w < 700 ? 18 : 40;
   for (let i = 0; i < count; i++) { const p = spawn(); p.y = rand(0, h); p.life = rand(0, p.max); parts.push(p); }
 
   const frame = now => {
