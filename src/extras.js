@@ -1,3 +1,5 @@
+import { heroCodex, troopInfo, TROOPS, TIERS } from './heroes-data.js';
+
 // Home page sections inspired by the official site's layout: features, heroes,
 // gift codes, download/join and the community links. Text is our own.
 
@@ -19,7 +21,7 @@ export const officialLinks = [
 
 export const defaultExtras = {
   codes: [{ code: 'VR777', reward: 'Gift code shared on the official site' }],
-  heroes: ['Ragnar', 'Bjorn', 'Ivar the Boneless', 'Sigurd Snake-eye', 'Harald Bluetooth', 'Rollo'].map(name => ({ name, role: '', img: '', note: '' })),
+  heroes: ['Ragnar', 'Ivana', 'Laird', 'Artur', 'Bjorn', 'Rollo'].map(name => ({ name, role: '', img: '', note: '' })),
   discord: '',
   contact: ''
 };
@@ -64,10 +66,56 @@ export function renderFeatures() {
 }
 
 export function renderHeroesSection() {
+  const chip = (group, v, label = v) => `<button type="button" class="codex-chip${v === '' ? ' on' : ''}" data-group="${group}" data-v="${v}">${label}</button>`;
   return `<section class="section heroes-section" id="heroes">
-      <p class="section-note">Tap a hero for the council's build notes.</p>
+      <div class="section-header"><h2>Council Picks</h2></div>
+      <p class="section-note">The heroes Kingdom 500 leans on right now. Tap one for the council's build notes.</p>
       <div class="hero-card-grid" id="hero-card-grid"></div>
+    </section>
+    <section class="section codex-section" id="hero-codex">
+      <div class="section-header"><h2>Hero Codex</h2></div>
+      <p class="section-note">Every commander, sorted by troop type. Tiers are community ratings; tap a hero for details.</p>
+      <div class="codex-filters">
+        <label class="sr-only" for="codex-search">Search heroes</label>
+        <input id="codex-search" type="search" placeholder="Search a hero…" maxlength="30">
+        <div class="codex-chips" role="group" aria-label="Troop type">${chip('t', '', 'All')}${TROOPS.map(t => chip('t', t)).join('')}</div>
+        <div class="codex-chips" role="group" aria-label="Tier">${chip('tier', '', 'Any tier')}${TIERS.map(t => chip('tier', t, t + ' tier')).join('')}</div>
+        <div class="codex-chips" role="group" aria-label="Rarity">${chip('r', '', 'Any rarity')}${['Legendary', 'Epic', 'Rare'].map(r => chip('r', r)).join('')}</div>
+      </div>
+      <p class="codex-count" id="codex-count" aria-live="polite"></p>
+      <div class="codex-grid" id="codex-grid"></div>
     </section>`;
+}
+
+const findCodex = name => heroCodex.find(c => c.name.toLowerCase() === String(name || '').trim().toLowerCase());
+
+function fillCodex() {
+  const grid = document.getElementById('codex-grid');
+  if (!grid) return;
+  const state = { t: '', tier: '', r: '', q: '' };
+  const tierRank = { S: 0, A: 1, B: 2, C: 3, '': 4 };
+  const draw = () => {
+    const list = heroCodex
+      .filter(h => (!state.t || h.t === state.t) && (!state.tier || h.tier === state.tier) && (!state.r || h.r === state.r) && (!state.q || h.name.toLowerCase().includes(state.q)))
+      .sort((a, b) => tierRank[a.tier] - tierRank[b.tier] || TROOPS.indexOf(a.t) - TROOPS.indexOf(b.t) || a.name.localeCompare(b.name));
+    document.getElementById('codex-count').textContent = `${list.length} hero${list.length === 1 ? '' : 'es'}`;
+    grid.innerHTML = list.length ? list.map(h => `<button type="button" class="codex-card r-${h.r.toLowerCase()}" data-name="${esc(h.name)}">
+        <span class="codex-mono" aria-hidden="true">${esc(h.name.charAt(0))}</span>
+        <span class="codex-info"><span class="codex-name">${esc(h.name)}</span><span class="codex-meta">${h.t} · ${h.r}</span></span>
+        ${h.tier ? `<span class="codex-tier tier-${h.tier}">${h.tier}</span>` : ''}
+      </button>`).join('') : '<p class="codex-empty">No heroes match these filters.</p>';
+    grid.querySelectorAll('.codex-card').forEach(btn => btn.addEventListener('click', () => {
+      const pick = readExtras().heroes.find(p => p.name.toLowerCase() === btn.dataset.name.toLowerCase());
+      openHeroDialog({ ...(pick || {}), name: btn.dataset.name });
+    }));
+  };
+  document.querySelectorAll('.codex-chip').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll(`.codex-chip[data-group="${btn.dataset.group}"]`).forEach(b => b.classList.toggle('on', b === btn));
+    state[btn.dataset.group] = btn.dataset.v;
+    draw();
+  }));
+  document.getElementById('codex-search')?.addEventListener('input', e => { state.q = e.target.value.trim().toLowerCase(); draw(); });
+  draw();
 }
 
 export function renderExtrasShells() {
@@ -112,16 +160,21 @@ export function fillExtras() {
       const img = safeUrl(h.img, true);
       return `<button type="button" class="hero-card" data-i="${i}">
         <span class="hero-card-art">${img ? `<img src="${img}" alt="" loading="lazy">` : `<span class="hero-monogram" aria-hidden="true">${esc(h.name.charAt(0))}</span>`}</span>
-        <span class="hero-card-name">${esc(h.name)}</span>${h.role ? `<span class="hero-card-role">${esc(h.role)}</span>` : ''}
+        <span class="hero-card-name">${esc(h.name)}</span>${(h.role || findCodex(h.name)?.t) ? `<span class="hero-card-role">${esc(h.role || findCodex(h.name).t)}</span>` : ''}
       </button>`;
     }).join('');
     grid.querySelectorAll('.hero-card').forEach(btn => btn.addEventListener('click', () => openHeroDialog(x.heroes[Number(btn.dataset.i)])));
+  }
+  if (!document.getElementById('codex-grid')?.dataset.ready) {
+    const cg = document.getElementById('codex-grid');
+    if (cg) { cg.dataset.ready = '1'; fillCodex(); }
   }
   renderCommunityLinks(x.discord);
 }
 
 function openHeroDialog(h) {
   document.querySelector('.hero-dialog')?.remove();
+  const c = findCodex(h.name);
   const img = safeUrl(h.img, true);
   const dlg = document.createElement('div');
   dlg.className = 'hero-dialog lightbox';
@@ -132,6 +185,11 @@ function openHeroDialog(h) {
       <button class="hero-dialog-close" type="button" aria-label="Close">✕</button>
       ${img ? `<img src="${img}" alt="">` : `<span class="hero-monogram big" aria-hidden="true">${esc(h.name.charAt(0))}</span>`}
       <h3>${esc(h.name)}</h3>${h.role ? `<p class="hero-card-role">${esc(h.role)}</p>` : ''}
+      ${c ? `<div class="hero-badges"><span>${c.t}</span><span class="r-${c.r.toLowerCase()}">${c.r}</span>${c.tier ? `<span class="tier-${c.tier}">${c.tier} tier</span>` : ''}</div>
+      ${c.use ? `<p class="hero-use">${esc(c.use)}</p>` : ''}
+      <p class="hero-troop">${esc(troopInfo[c.t] || '')}</p>
+      <p class="hero-get"><strong>How to get:</strong> ${esc(c.get)}</p>` : ''}
+      <h4 class="hero-note-title">Council notes</h4>
       <p class="hero-note">${h.note ? esc(h.note) : 'The council has not written a build for this hero yet.'}</p>
     </div>`;
   const close = () => { dlg.remove(); document.removeEventListener('keydown', onKey); };
