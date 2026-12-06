@@ -31,7 +31,65 @@ export class AudioEngine {
     } catch (_) {}
   }
 
-  // Kept so existing calls in main.js don't break. The song is controlled
-  // by the footer player, so this intentionally does nothing.
-  toggleSoundtrack() {}
+  /**
+   * Soundtrack auto-play. Browsers only allow sound after the visitor has
+   * interacted with the page, so we try to start it straight away and, if that
+   * is blocked, start it on the visitor's first click, tap or key press.
+   * A floating button mutes and unmutes it; the choice is remembered.
+   */
+  initSoundtrack() {
+    const audio = document.getElementById('site-audio');
+    if (!audio || this._track) return;
+    this._track = audio;
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.volume = 0.6;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sound-toggle';
+    btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="cross" d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    document.body.append(btn);
+
+    const muted = () => localStorage.getItem('k500_sound_muted') === 'true';
+    const update = () => {
+      const on = !audio.paused && !audio.muted;
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.setAttribute('aria-label', on ? 'Mute soundtrack' : 'Play soundtrack');
+      btn.title = on ? 'Mute soundtrack' : 'Play soundtrack';
+    };
+    const start = () => audio.play().then(update).catch(update);
+
+    const events = ['pointerdown', 'keydown', 'touchend'];
+    const onFirst = event => {
+      if (event.target.closest?.('.sound-toggle, #site-audio')) return;
+      events.forEach(t => window.removeEventListener(t, onFirst, true));
+      if (!muted() && audio.paused) start();
+    };
+
+    btn.addEventListener('click', () => {
+      events.forEach(t => window.removeEventListener(t, onFirst, true));
+      if (audio.paused || audio.muted) {
+        audio.muted = false;
+        localStorage.setItem('k500_sound_muted', 'false');
+        start();
+      } else {
+        audio.pause();
+        localStorage.setItem('k500_sound_muted', 'true');
+        update();
+      }
+    });
+    ['play', 'pause', 'volumechange'].forEach(t => audio.addEventListener(t, update));
+
+    update();
+    if (muted()) return;
+    audio.play().then(update).catch(() => {
+      // Blocked until the visitor interacts: start on their first click, tap or key.
+      events.forEach(t => window.addEventListener(t, onFirst, { capture: true, passive: true }));
+      update();
+    });
+  }
+
+  toggleSoundtrack() { this._track?.paused ? this._track.play().catch(() => {}) : this._track?.pause(); }
 }
