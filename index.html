@@ -40,6 +40,7 @@
         <source src="WhatsApp%20Audio%202026-11-08%20at%208.37.39%20PM.mpeg" type="audio/mpeg">
         Your browser does not support the audio element.
       </audio>
+      <nav class="footer-social" id="footer-social" aria-label="Community links"></nav>
       <div class="footer-links">
         <button id="footer-admin-btn" class="lnk-btn" type="button">Admin Portal</button>
       </div>
@@ -69,6 +70,7 @@
           <button class="admin-tab-btn" data-tab="cms-duty" type="button">📜 Duty Log</button>
           <button class="admin-tab-btn" data-tab="cms-activity" type="button">📣 Activity Feed</button>
           <button class="admin-tab-btn" data-tab="cms-gallery" type="button">🖼️ Gallery</button>
+          <button class="admin-tab-btn" data-tab="cms-extras" type="button">🎁 Codes &amp; Heroes</button>
         </div>
 
         <div id="cms-stats" class="cms-tab-content active">
@@ -127,6 +129,18 @@
           <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:12px;">Up to 8 photos. Paste an image link (https://…) or upload a screenshot from this device; uploads are shrunk to 1280px. Empty slots are hidden on the site.</p>
           <div id="gallery-editor-list"></div>
           <button class="btn-gold-sm" id="save-gallery-btn" style="margin-top:14px" type="button">Save Gallery</button>
+        </div>
+
+        <div id="cms-extras" class="cms-tab-content">
+          <h3>Gift Codes</h3>
+          <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:12px;">Up to 6 codes. Leave a code empty to hide it.</p>
+          <div id="codes-editor-list"></div>
+          <h3 style="margin-top:22px">Heroes of the Kingdom</h3>
+          <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:12px;">Up to 6 heroes. Add your own portrait (link or upload) and the council's build notes.</p>
+          <div id="heroes-editor-list"></div>
+          <h3 style="margin-top:22px">Kingdom Discord</h3>
+          <input type="text" id="extras-discord" placeholder="https://discord.gg/…" style="width:100%" aria-label="Kingdom 500 Discord invite link">
+          <button class="btn-gold-sm" id="save-extras-btn" style="margin-top:14px" type="button">Save Codes &amp; Heroes</button>
         </div>
       </div>
     </div>

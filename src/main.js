@@ -9,6 +9,7 @@ import { I18nEngine } from './i18n.js';
 import { AdminEngine } from './admin.js';
 import { renderNews, afterNews } from './news.js';
 import { leaders, councilPhotos, defaultStats } from './data.js';
+import { renderFeatures, renderExtrasShells, fillExtras, renderCommunityLinks } from './extras.js';
 
 const PLAYER_STORAGE_KEY = 'k500_players';
 const CHAT_STORAGE_KEY = 'k500_chat';
@@ -32,10 +33,12 @@ window.addEventListener('firebase-data-updated', (event) => {
   if (section === 'stats' && (window._currentPage === 'stats' || window._currentPage === 'home')) navigate(window._currentPage, { replace: true });
   if (section === 'activityFeed' && window._currentPage === 'home') renderActivityFeed();
   if (section === 'gallery' && window._currentPage === 'home') renderGallery();
+  if (section === 'extras') { if (window._currentPage === 'home') fillExtras(); else renderCommunityLinks(); }
 });
 
 document.addEventListener('DOMContentLoaded', () => {
   initSiteFx();
+  renderCommunityLinks();
   audioEngine = new AudioEngine();
   audioEngine.initSoundtrack();
   i18nEngine = new I18nEngine();
@@ -183,6 +186,7 @@ function renderHome() {
         <button class="portal-card" type="button" onclick="navigateSPA('apply')"><span class="portal-icon" aria-hidden="true">ᚱ</span><h3>Join the Raid</h3><p>Register your warrior and sail with the next migration.</p><span class="portal-btn">Apply</span></button>
       </div>
     </section>
+    ${renderFeatures()}
     <section class="section trailer-section" id="trailer">
       <div class="section-header"><h2>Watch the Saga</h2></div>
       <div class="trailer-frame">
@@ -193,6 +197,7 @@ function renderHome() {
       </div>
       <p class="gallery-credit">Viking Rise: Anniversary CG Trailer, from the official Viking Rise YouTube channel. © IGG.</p>
     </section>
+    ${renderExtrasShells()}
     <section class="section gallery-section" id="gallery" hidden>
       <div class="section-header"><h2>Saga in Pictures</h2></div>
       <div class="gallery-grid" id="gallery-grid"></div>
@@ -211,6 +216,7 @@ function afterHome() {
   renderActivityFeed();
   renderGallery();
   initTrailer();
+  fillExtras();
   animateStats(document.querySelector('.stat-strip'));
 }
 
