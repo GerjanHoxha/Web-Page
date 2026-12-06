@@ -71,6 +71,7 @@
           <button class="admin-tab-btn" data-tab="cms-activity" type="button">📣 Activity Feed</button>
           <button class="admin-tab-btn" data-tab="cms-gallery" type="button">🖼️ Gallery</button>
           <button class="admin-tab-btn" data-tab="cms-extras" type="button">🎁 Codes &amp; Heroes</button>
+          <button class="admin-tab-btn" data-tab="cms-opinions" type="button">📌 Opinions</button>
         </div>
 
         <div id="cms-stats" class="cms-tab-content active">
@@ -129,6 +130,13 @@
           <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:12px;">Up to 8 photos. Paste an image link (https://…) or upload a screenshot from this device; uploads are shrunk to 1280px. Empty slots are hidden on the site.</p>
           <div id="gallery-editor-list"></div>
           <button class="btn-gold-sm" id="save-gallery-btn" style="margin-top:14px" type="button">Save Gallery</button>
+        </div>
+
+        <div id="cms-opinions" class="cms-tab-content">
+          <h3>Opinion Notes</h3>
+          <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:12px;">Notes players pinned on the Council page, newest first. Each leader shows the latest 12.</p>
+          <button class="btn-outline-sm" id="refresh-opinions-btn" type="button">Refresh</button>
+          <div id="opinions-admin-list" style="margin-top:12px"></div>
         </div>
 
         <div id="cms-extras" class="cms-tab-content">

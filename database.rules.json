@@ -89,6 +89,34 @@
         ".write": "auth != null && (auth.uid === $uid || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
         ".validate": "newData.val() === '500'"
       }
+    },
+    "opinions": {
+      ".read": true,
+      "$slot": {
+        ".indexOn": [
+          "ts"
+        ],
+        ".validate": "$slot.matches(/^[0-7]$/)",
+        "$id": {
+          ".write": "auth != null && (!data.exists() || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
+          ".validate": "newData.hasChildren(['nick', 'text', 'ts', 'uid']) && newData.child('uid').val() === auth.uid && newData.child('ts').val() === now",
+          "nick": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16"
+          },
+          "text": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 140"
+          },
+          "ts": {
+            ".validate": "newData.isNumber()"
+          },
+          "uid": {
+            ".validate": "newData.isString()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
     }
   }
 }
