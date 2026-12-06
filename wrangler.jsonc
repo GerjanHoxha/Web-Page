@@ -1,8 +1,15 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "web-page",
+  "main": "worker.js",
   "compatibility_date": "2026-11-08",
   "assets": {
-    "directory": "./dist"
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "DISCORD_GUILD_ID": "1507390102383366357",
+    "DISCORD_CHANNEL_ID": "1579135944005779548"
   }
 }
