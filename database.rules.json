@@ -7,15 +7,27 @@
     "chat": {
       "messages": {
         ".read": true,
-        ".indexOn": ["ts"],
+        ".indexOn": [
+          "ts"
+        ],
         "$id": {
           ".write": "auth != null && (!data.exists() || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
           ".validate": "newData.hasChildren(['nick', 'text', 'ts', 'uid']) && newData.child('uid').val() === auth.uid && newData.child('ts').val() === now",
-          "nick": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
-          "text": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200" },
-          "ts": { ".validate": "newData.isNumber()" },
-          "uid": { ".validate": "newData.isString()" },
-          "$other": { ".validate": false }
+          "nick": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16"
+          },
+          "text": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200"
+          },
+          "ts": {
+            ".validate": "newData.isNumber()"
+          },
+          "uid": {
+            ".validate": "newData.isString()"
+          },
+          "$other": {
+            ".validate": false
+          }
         }
       }
     },
@@ -24,14 +36,58 @@
       "$id": {
         ".write": "auth != null && (!data.exists() || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
         ".validate": "newData.hasChildren(['name', 'currentKingdom', 'ts'])",
-        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
-        "id": { ".validate": "newData.isString() && newData.val().length <= 16" },
-        "currentKingdom": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
-        "power": { ".validate": "newData.isNumber() && newData.val() >= 0" },
-        "notes": { ".validate": "newData.isString() && newData.val().length <= 100" },
-        "registeredAt": { ".validate": "newData.isString() && newData.val().length <= 40" },
-        "ts": { ".validate": "newData.val() === now" },
-        "$other": { ".validate": false }
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
+        },
+        "id": {
+          ".validate": "newData.isString() && newData.val().length <= 16"
+        },
+        "currentKingdom": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        },
+        "power": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "notes": {
+          ".validate": "newData.isString() && newData.val().length <= 100"
+        },
+        "registeredAt": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "ts": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "rosterJoins": {
+      ".read": true,
+      "$uid": {
+        ".write": "auth != null && (auth.uid === $uid || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
+        ".validate": "newData.hasChildren(['name', 'currentKingdom', 'power', 'ts']) && (auth.uid === 'REPLACE_WITH_ADMIN_UID' || newData.parent().parent().child('rosterJoinKeys').child($uid).val() === '500')",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
+        },
+        "currentKingdom": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        },
+        "power": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "ts": {
+          ".validate": "newData.val() === now || (newData.isNumber() && auth.uid === 'REPLACE_WITH_ADMIN_UID')"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "rosterJoinKeys": {
+      "$uid": {
+        ".write": "auth != null && (auth.uid === $uid || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
+        ".validate": "newData.val() === '500'"
       }
     }
   }

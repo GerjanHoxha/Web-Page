@@ -214,3 +214,35 @@ window.firebaseApplications = {
     return list.sort((a, b) => (b.ts || 0) - (a.ts || 0));
   }
 };
+
+// ---- Public roster sign-up: any visitor with the kingdom code can add themselves ----
+// The code is never stored in this file. It is written to rosterJoinKeys/<uid>, which nobody can
+// read, and the database rules only accept the entry when that key matches the kingdom code.
+const rosterJoins = { list: [] };
+window.firebaseRoster = {
+  get joins() { return rosterJoins.list; },
+  join: async ({ name, currentKingdom, power }, code) => {
+    if (!(await sdkReady)) throw Object.assign(new Error('Firebase is unavailable.'), { code: 'k500/unavailable' });
+    const user = await authReady;
+    if (!user) throw Object.assign(new Error('Not signed in.'), { code: 'k500/unavailable' });
+    await fb.update(fb.ref(db), {
+      [`rosterJoinKeys/${user.uid}`]: String(code),
+      [`rosterJoins/${user.uid}`]: {
+        name: String(name).slice(0, 24),
+        currentKingdom: String(currentKingdom).slice(0, 40),
+        power: Number(power) || 0,
+        ts: fb.serverTimestamp()
+      }
+    });
+  }
+};
+
+sdkReady.then(ok => {
+  if (!ok) return;
+  fb.onValue(fb.ref(db, 'rosterJoins'), snapshot => {
+    const list = [];
+    snapshot.forEach(child => { list.push({ uid: child.key, ...child.val(), status: 'Joined' }); });
+    rosterJoins.list = list;
+    announce('rosterJoins');
+  }, error => logError('Roster listener failed', error));
+});

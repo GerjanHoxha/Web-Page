@@ -17,9 +17,11 @@ The site uses Firebase Realtime Database for shared site content and Firebase Au
 - `siteData/stats`, `siteData/councilOfficers`, `siteData/activityFeed`, `siteData/warriors` and `siteData/dutyLog` hold the site content shared with every visitor.
 - `chat/messages` holds the live chat (the latest 50 are shown). Any signed-in visitor (anonymous included) can add a message; only the admin can edit or delete one.
 - `applications` holds migration requests from the Apply page. Visitors can add one but cannot read them; the admin sees them in the Duty Log tab and can export them as CSV.
+- `rosterJoins/<uid>` holds warriors who added themselves on the Roster page. Anyone can read it. A visitor can add or update only their own entry, and only with the kingdom code.
+- `rosterJoinKeys/<uid>` holds the code each visitor typed. Nobody can read it; the rules accept it only if it equals the kingdom code (`'500'` in `database.rules.json`). To change the code, edit that value in the rules and publish. It never appears in the site's source code.
 - If Firebase can't be reached, chat falls back to the visitor's own browser.
 
 ## Access
 
 - The admin panel signs in with a Firebase email and password.
-- The public Warrior Roster form uses a submission password set in `src/data.js`. This check runs in the browser and is not real security, so the Firebase rules are what protect the data.
+- The Apply form has no code: anyone can send a request. The Firebase rules only let visitors add requests, not read, change or delete them.
