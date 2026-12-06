@@ -3,7 +3,7 @@
  * Admin sign-in uses Firebase Authentication (email + password).
  */
 
-import { leaders, councilPhotos, defaultStats, defaultGallery } from './data.js';
+import { leaders, councilPhotos, defaultStats, defaultGallery, GALLERY_SLOTS } from './data.js';
 import { readExtras } from './extras.js';
 
 function esc(value) {
@@ -176,7 +176,7 @@ export class AdminEngine {
     if (!container) return;
     const saved = asList(window.firebaseData?.read?.('gallery') || readLocal('k500_gallery', []));
     const hasSaved = saved.some(g => g && g.url);
-    const slots = Array.from({ length: 8 }, (_, i) => (hasSaved ? saved[i] : defaultGallery[i]) || { url: '', caption: '' });
+    const slots = Array.from({ length: GALLERY_SLOTS }, (_, i) => (hasSaved ? saved[i] : defaultGallery[i]) || { url: '', caption: '' });
     container.innerHTML = slots.map((g, i) => `
       <div class="officer-edit-item gallery-edit-item">
         <img class="gallery-edit-preview" id="gal-prev-${i}" alt="" ${g.url ? `src="${esc(g.url)}"` : 'hidden'}>
@@ -213,7 +213,7 @@ export class AdminEngine {
   }
 
   _saveGallery() {
-    const items = Array.from({ length: 8 }, (_, i) => ({
+    const items = Array.from({ length: GALLERY_SLOTS }, (_, i) => ({
       url: this._galleryData?.[i] || document.getElementById(`gal-url-${i}`)?.value.trim() || '',
       caption: document.getElementById(`gal-cap-${i}`)?.value.trim() || ''
     }));

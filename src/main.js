@@ -9,6 +9,7 @@ import { I18nEngine } from './i18n.js';
 import { AdminEngine } from './admin.js';
 import { renderNews, afterNews } from './news.js';
 import { leaders, councilPhotos, defaultStats, defaultGallery } from './data.js';
+import { startGalleryShow } from './gallery-show.js';
 import { renderWhySaga, initWhySaga } from './why-saga.js';
 import { scheduleDesignOffer } from './design-offer.js';
 import { renderOpinions, initOpinions } from './opinions.js';
@@ -199,7 +200,7 @@ function renderHome() {
     ${renderExtrasShells()}
     <section class="section gallery-section" id="gallery" hidden>
       <div class="section-header"><h2>Saga in Pictures</h2></div>
-      <div class="gallery-grid" id="gallery-grid"></div>
+      <div class="gallery-show" id="gallery-grid" aria-roledescription="slideshow" aria-label="Viking Rise photos"></div>
       <p class="gallery-credit">Viking Rise images © IGG. Shared by the Kingdom 500 community.</p>
     </section>
   </main>`;
@@ -223,8 +224,7 @@ function renderGallery() {
   items = (Array.isArray(items) ? items : Object.values(items || {})).filter(g => safeImg(g?.url));
   if (!items.length) items = defaultGallery;
   section.hidden = !items.length;
-  grid.innerHTML = items.map((g, i) => `<figure class="gallery-item"><button type="button" class="gallery-open" data-i="${i}" aria-label="View ${esc(g.caption || 'photo ' + (i + 1))}"><img src="${safeImg(g.url)}" alt="${esc(g.caption || '')}" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.gallery-item').remove()"></button>${g.caption ? `<figcaption>${esc(g.caption)}</figcaption>` : ''}</figure>`).join('');
-  grid.querySelectorAll('.gallery-open').forEach(btn => btn.addEventListener('click', () => openLightbox(items, Number(btn.dataset.i))));
+  startGalleryShow(grid, items, { safeImg, esc, open: openLightbox });
 }
 
 function openLightbox(items, index) {

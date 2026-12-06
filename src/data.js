@@ -107,14 +107,28 @@ export const channels = [
   { icon: '🌐', title: 'Global Timezones', desc: 'Dedicated leadership coverage for NA, EU, and Asian timezones.', link: '#' }
 ];
 
-// Official Viking Rise promotional images, linked from the official site (vikingrise.igg.com). © IGG.
-// Used when the admin has not saved a gallery yet; replace them in Council Hall > Gallery.
+// Official Viking Rise promotional images, linked from the official site and its official
+// Steam page (not rehosted). © IGG. Used until the admin saves their own in Council Hall > Gallery.
+export const GALLERY_SLOTS = 20;
 export const defaultGallery = [
-  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/080916_64c3bdfcc8a459463.jpg', caption: 'Viking Rise' },
-  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/080937_64c3be11baa769431.jpg', caption: 'Viking Rise' },
-  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/080956_64c3be240bf707840.jpg', caption: 'Viking Rise' },
-  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/081013_64c3be35d2b563348.jpg', caption: 'Viking Rise' },
-  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/081030_64c3be465bfff7768.jpg', caption: 'Viking Rise' },
-  { url: 'https://statics-global.igg.com/assets/nc/vr/2023/official-site-v2/prod/assets/m-bg-fs.jpg', caption: 'Viking Rise' },
-  { url: 'https://statics-global.igg.com/game/news/2025/02/06/023428_67a466046959c4296.jpg', caption: 'Viking Rise' }
+  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/080916_64c3bdfcc8a459463.jpg', caption: '' },
+  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/080937_64c3be11baa769431.jpg', caption: '' },
+  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/080956_64c3be240bf707840.jpg', caption: '' },
+  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/081013_64c3be35d2b563348.jpg', caption: '' },
+  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/081030_64c3be465bfff7768.jpg', caption: '' },
+  { url: 'https://statics-global.igg.com/assets/nc/vr/2023/official-site-v2/prod/assets/m-bg-fs.jpg', caption: '' },
+  { url: 'https://statics-global.igg.com/game/news/2025/02/06/023428_67a466046959c4296.jpg', caption: '' },
+  { url: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2819520/86dad5af0fd4e18c113db8f05b5ba1ca647947b4/page_bg_raw.jpg', caption: '' },
+  { url: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2819520/cbee86e0760ff9d6d25ed3947f6c7bde0ff6fc1e/capsule_616x353.jpg', caption: '' },
+  { url: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2819520/a3be7e5a1aa3afe6a04b16f5155540221e19b46e/header.jpg', caption: '' },
+  { url: 'https://shared.akamai.steamstatic.com/community_assets/images/apps/2819520/73dda3c193b867a808f0b410ce36aa4921dbcc2a.jpg', caption: '' },
+  { url: 'https://statics.9458.com/game/1131/news/2023/08/07/085232_64d0f72058d344234.png', caption: '' },
+  { url: 'https://statics-global.igg.com/game/event/2026/11/04/003748_6aeac4accab698796.jpg', caption: '' },
+  { url: 'https://statics-global.igg.com/game/news/2024/11/28/043101_674838551a02e7496.jpeg', caption: '' },
+  { url: 'https://statics-global.igg.com/game/news/2026/02/12/001823_698d629f64cf78225.jpg', caption: '' },
+  { url: 'https://statics-global.igg.com/game/news/2025/12/12/090930_693c221a538719889.jpeg', caption: '' },
+  { url: 'https://statics-global.igg.com/game/news/2024/07/17/015447_66976ab74a3005688.jpg', caption: '' },
+  { url: 'https://statics-global.igg.com/game/news/2026/01/21/065249_6970be11787323020.png', caption: '' },
+  { url: 'https://statics-global.igg.com/game/news/2024/11/26/011212_674566bc5a7374509.png', caption: '' },
+  { url: 'https://statics-global.igg.com/game/news/2024/11/26/214624_674688000108f5734.png', caption: '' }
 ];
