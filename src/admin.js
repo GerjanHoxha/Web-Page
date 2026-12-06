@@ -3,7 +3,7 @@
  * Admin sign-in uses Firebase Authentication (email + password).
  */
 
-import { leaders, defaultStats } from './data.js';
+import { leaders, councilPhotos, defaultStats } from './data.js';
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -155,7 +155,7 @@ export class AdminEngine {
         </div>
         <div class="form-group" style="margin-top:8px">
           <label style="font-size:0.8rem;color:var(--text-muted)">Photo URL</label>
-          <input type="text" id="off-photo-${i}" value="${esc(o.photo)}" placeholder="https://...">
+          <input type="text" id="off-photo-${i}" value="${esc(o.photo || councilPhotos[i])}" placeholder="https://...">
         </div>
         <div class="form-group">
           <label style="font-size:0.8rem;color:var(--text-muted)">Short Bio</label>

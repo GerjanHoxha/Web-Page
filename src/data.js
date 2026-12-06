@@ -4,13 +4,26 @@ export const defaultStats = {
   kvkWon: 5
 };
 
+// Default council portraits: free Viking reenactment photos from Unsplash (Unsplash License),
+// stored at 4K width (3840px). The council page shows a lighter copy; see displayPhoto in main.js.
+export const councilPhotos = [
+  'https://images.unsplash.com/photo-1772920908850-75f9c051fc2a?auto=format&fit=crop&w=3840&q=90',
+  'https://images.unsplash.com/photo-1783479333319-fa8d7a586358?auto=format&fit=crop&w=3840&q=90',
+  'https://images.unsplash.com/photo-1767128312636-de243003b0fe?auto=format&fit=crop&w=3840&q=90',
+  'https://images.unsplash.com/photo-1760954185909-772b3d386550?auto=format&fit=crop&w=3840&q=90',
+  'https://images.unsplash.com/photo-1689009548609-ae74f9b01022?auto=format&fit=crop&w=3840&q=90',
+  'https://images.unsplash.com/photo-1689009546647-199fc098ff61?auto=format&fit=crop&w=3840&q=90',
+  'https://images.unsplash.com/photo-1525540796810-55f9fbc5592f?auto=format&fit=crop&w=3840&q=90',
+  'https://images.unsplash.com/photo-1663387313289-066c8d82f4ce?auto=format&fit=crop&w=3840&q=90',
+];
+
 export const leaders = [
   {
     id: 1,
     name: 'Odin_The_Allfather',
     role: 'King of Kingdom 500',
     alliance: 'xHTx',
-    photo: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?auto=format&fit=crop&w=300&q=80',
+    photo: 'https://images.unsplash.com/photo-1772920908850-75f9c051fc2a?auto=format&fit=crop&w=3840&q=90',
     avatar: '👑',
     desc: 'Supreme Strategist & Kingdom Leader'
   },
@@ -19,7 +32,7 @@ export const leaders = [
     name: 'Freya_Valkyrie',
     role: 'Queen / Chief Diplomat',
     alliance: 'xHTx',
-    photo: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
+    photo: 'https://images.unsplash.com/photo-1783479333319-fa8d7a586358?auto=format&fit=crop&w=3840&q=90',
     avatar: '🛡️',
     desc: 'Foreign Affairs, Treaties & Alliances'
   },
@@ -28,7 +41,7 @@ export const leaders = [
     name: 'Ragnar_Ironclad',
     role: 'High War Marshal',
     alliance: 'xVGx',
-    photo: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
+    photo: 'https://images.unsplash.com/photo-1767128312636-de243003b0fe?auto=format&fit=crop&w=3840&q=90',
     avatar: '⚔️',
     desc: 'KvK Rally Commander & Gate Offense'
   },
@@ -37,7 +50,7 @@ export const leaders = [
     name: 'Bjorn_Ironside',
     role: 'Rune Architect',
     alliance: 'xNKx',
-    photo: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80',
+    photo: 'https://images.unsplash.com/photo-1760954185909-772b3d386550?auto=format&fit=crop&w=3840&q=90',
     avatar: '⚡',
     desc: 'Shrine Rotation & Tech Management'
   },
@@ -46,7 +59,7 @@ export const leaders = [
     name: 'Lagertha_Shield',
     role: 'Vanguard Commander',
     alliance: 'xVGx',
-    photo: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=300&q=80',
+    photo: 'https://images.unsplash.com/photo-1689009548609-ae74f9b01022?auto=format&fit=crop&w=3840&q=90',
     avatar: '🪓',
     desc: 'Garrison Defense & Reinforcements'
   },
@@ -55,7 +68,7 @@ export const leaders = [
     name: 'Ivar_Boneless',
     role: 'Siege Mastermind',
     alliance: 'xHTx',
-    photo: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=300&q=80',
+    photo: 'https://images.unsplash.com/photo-1689009546647-199fc098ff61?auto=format&fit=crop&w=3840&q=90',
     avatar: '🏹',
     desc: 'Tactical Scout & Artillery Rallies'
   },
@@ -64,7 +77,7 @@ export const leaders = [
     name: 'Sigurd_SnakeEye',
     role: 'High Council Member',
     alliance: 'xNKx',
-    photo: 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=300&q=80',
+    photo: 'https://images.unsplash.com/photo-1525540796810-55f9fbc5592f?auto=format&fit=crop&w=3840&q=90',
     avatar: '👁️',
     desc: 'Internal Affairs & Loot Council'
   },
@@ -73,7 +86,7 @@ export const leaders = [
     name: 'Harald_Fairhair',
     role: 'Academy Commandant',
     alliance: 'xRAx',
-    photo: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=300&q=80',
+    photo: 'https://images.unsplash.com/photo-1663387313289-066c8d82f4ce?auto=format&fit=crop&w=3840&q=90',
     avatar: '📜',
     desc: 'Training New Warriors & Recruits'
   }
