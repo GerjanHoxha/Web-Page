@@ -1,9 +1,9 @@
 /**
  * KINGDOM 500 - LEADER ADMIN PORTAL & CMS MODULE
- * Shared passcode: newarea500
+ * Admin sign-in uses Firebase Authentication (email + password).
  */
 
-import { leaders, defaultStats, SHARED_ACCESS_CODE } from './data.js';
+import { leaders, defaultStats } from './data.js';
 
 export class AdminEngine {
   constructor(audioEngine, rosterRef) {
@@ -14,7 +14,7 @@ export class AdminEngine {
     this.panelBox = document.getElementById('admin-panel');
     this.passIn = document.getElementById('admin-passcode');
     this.errTxt = document.getElementById('admin-auth-err');
-    this.PASS = SHARED_ACCESS_CODE;
+    this.emailIn = document.getElementById('admin-email');
     this.authed = false;
     this._bindStatic();
   }
@@ -65,6 +65,7 @@ export class AdminEngine {
     if (this.panelBox) this.panelBox.style.display = 'none';
     if (this.errTxt) this.errTxt.style.display = 'none';
     if (this.passIn) this.passIn.value = '';
+    if (this.emailIn) this.emailIn.value = '';
   }
 
   _showPanel() {
@@ -78,17 +79,17 @@ export class AdminEngine {
     if (cnt) cnt.textContent = this.roster.players.length;
   }
 
-  _auth() {
-    if (this.passIn?.value.trim() === this.PASS) {
+  async _auth() {
+    this.audio?.playClick();
+    try {
+      await window.firebaseAuth.login(this.emailIn?.value.trim(), this.passIn?.value);
       this.authed = true;
-      this.audio?.playClick();
       this._showPanel();
-    } else {
+    } catch (error) {
       if (this.errTxt) {
         this.errTxt.style.display = 'block';
-        this.errTxt.textContent = '❌ Invalid Passcode. Access Denied.';
+        this.errTxt.textContent = '❌ Wrong email or password.';
       }
-      this.audio?.playClick();
     }
   }
 
