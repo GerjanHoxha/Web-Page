@@ -8,7 +8,7 @@ import { AudioEngine } from './audio.js';
 import { I18nEngine } from './i18n.js';
 import { AdminEngine } from './admin.js';
 import { renderNews, afterNews } from './news.js';
-import { leaders, councilPhotos, defaultStats } from './data.js';
+import { leaders, councilPhotos, defaultStats, defaultGallery } from './data.js';
 import { renderWhySaga, initWhySaga } from './why-saga.js';
 import { renderFeatures, renderExtrasShells, fillExtras, renderCommunityLinks } from './extras.js';
 
@@ -218,8 +218,9 @@ function renderGallery() {
   let items = window.firebaseData?.read?.('gallery');
   if (!items) { try { items = JSON.parse(localStorage.getItem('k500_gallery') || '[]'); } catch { items = []; } }
   items = (Array.isArray(items) ? items : Object.values(items || {})).filter(g => safeImg(g?.url));
+  if (!items.length) items = defaultGallery;
   section.hidden = !items.length;
-  grid.innerHTML = items.map((g, i) => `<figure class="gallery-item"><button type="button" class="gallery-open" data-i="${i}" aria-label="View ${esc(g.caption || 'photo ' + (i + 1))}"><img src="${safeImg(g.url)}" alt="${esc(g.caption || '')}" loading="lazy"></button>${g.caption ? `<figcaption>${esc(g.caption)}</figcaption>` : ''}</figure>`).join('');
+  grid.innerHTML = items.map((g, i) => `<figure class="gallery-item"><button type="button" class="gallery-open" data-i="${i}" aria-label="View ${esc(g.caption || 'photo ' + (i + 1))}"><img src="${safeImg(g.url)}" alt="${esc(g.caption || '')}" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.gallery-item').remove()"></button>${g.caption ? `<figcaption>${esc(g.caption)}</figcaption>` : ''}</figure>`).join('');
   grid.querySelectorAll('.gallery-open').forEach(btn => btn.addEventListener('click', () => openLightbox(items, Number(btn.dataset.i))));
 }
 
