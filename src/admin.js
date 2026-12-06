@@ -3,7 +3,7 @@
  * Admin sign-in uses Firebase Authentication (email + password).
  */
 
-import { leaders, councilPhotos, defaultStats } from './data.js';
+import { leaders, councilPhotos, defaultStats, defaultGallery } from './data.js';
 import { readExtras } from './extras.js';
 
 function esc(value) {
@@ -173,7 +173,8 @@ export class AdminEngine {
     const container = document.getElementById('gallery-editor-list');
     if (!container) return;
     const saved = asList(window.firebaseData?.read?.('gallery') || readLocal('k500_gallery', []));
-    const slots = Array.from({ length: 8 }, (_, i) => saved[i] || { url: '', caption: '' });
+    const hasSaved = saved.some(g => g && g.url);
+    const slots = Array.from({ length: 8 }, (_, i) => (hasSaved ? saved[i] : defaultGallery[i]) || { url: '', caption: '' });
     container.innerHTML = slots.map((g, i) => `
       <div class="officer-edit-item gallery-edit-item">
         <img class="gallery-edit-preview" id="gal-prev-${i}" alt="" ${g.url ? `src="${esc(g.url)}"` : 'hidden'}>
