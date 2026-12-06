@@ -48,3 +48,9 @@ function show(url) {
   document.body.append(bar);
   requestAnimationFrame(() => requestAnimationFrame(() => bar.classList.add('open')));
 }
+
+/** The same offer sits in the bottom-left of the footer on every page; keep its link in step with Council Hall. */
+export function updateFooterOffer() {
+  const a = document.getElementById('footer-design-contact');
+  if (a) a.href = contactUrl();
+}

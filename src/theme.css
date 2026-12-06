@@ -574,3 +574,12 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 .hero-note-title { margin-top: 16px; font-family: var(--font-heading); font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--bronze); }
 .hero-note-title + .hero-note { margin-top: 4px; }
 @media (max-width: 520px) { .codex-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .codex-card { min-width: 0; } .codex-card { padding: 8px; gap: 8px; } .codex-mono { width: 32px; height: 32px; font-size: 1rem; } }
+
+/* The design offer, always in the bottom-left of the footer */
+.footer-design-offer { order: 10; width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px 12px; padding-top: 14px; border-top: 1px solid rgba(201,162,78,.2); }
+.footer-design-offer .design-offer-rune { font-size: 1.2rem; }
+.footer-design-text { font-family: var(--font-heading); font-weight: 700; color: var(--parchment); }
+.footer-design-offer .btn-gold-sm { min-height: 40px; display: inline-flex; align-items: center; }
+
+/* Keep clear of the floating sound button in the bottom-right corner. */
+@media (max-width: 760px) { .footer-design-offer { padding-right: 64px; } }

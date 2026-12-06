@@ -11,7 +11,7 @@ import { renderNews, afterNews } from './news.js';
 import { leaders, councilPhotos, defaultStats, defaultGallery } from './data.js';
 import { startGalleryShow } from './gallery-show.js';
 import { renderWhySaga, initWhySaga } from './why-saga.js';
-import { scheduleDesignOffer } from './design-offer.js';
+import { scheduleDesignOffer, updateFooterOffer } from './design-offer.js';
 import { renderOpinions, initOpinions } from './opinions.js';
 import { renderFeatures, renderExtrasShells, renderHeroesSection, fillExtras, renderCommunityLinks } from './extras.js';
 
@@ -37,6 +37,7 @@ window.addEventListener('firebase-data-updated', (event) => {
   if (section === 'stats' && (window._currentPage === 'stats' || window._currentPage === 'home')) navigate(window._currentPage, { replace: true });
   if (section === 'activityFeed' && window._currentPage === 'home') renderActivityFeed();
   if (section === 'gallery' && window._currentPage === 'home') renderGallery();
+  if (section === 'extras') updateFooterOffer();
   if (section === 'extras') { if (window._currentPage === 'home' || window._currentPage === 'heroes') fillExtras(); else renderCommunityLinks(); }
 });
 
@@ -63,6 +64,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('popstate', onUrlChange);
   navigate(pageFromHash(), { replace: true });
   scheduleDesignOffer();
+  updateFooterOffer();
 });
 
 const PAGES = ['home', 'why', 'heroes', 'stats', 'leadership', 'roster', 'news', 'apply'];
