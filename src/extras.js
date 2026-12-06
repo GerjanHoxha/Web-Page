@@ -20,7 +20,8 @@ export const officialLinks = [
 export const defaultExtras = {
   codes: [{ code: 'VR777', reward: 'Gift code shared on the official site' }],
   heroes: ['Ragnar', 'Bjorn', 'Ivar the Boneless', 'Sigurd Snake-eye', 'Harald Bluetooth', 'Rollo'].map(name => ({ name, role: '', img: '', note: '' })),
-  discord: ''
+  discord: '',
+  contact: ''
 };
 
 const features = [
@@ -50,7 +51,8 @@ export function readExtras() {
   return {
     codes: x.codes ? codes : defaultExtras.codes,
     heroes: heroes.length ? heroes : defaultExtras.heroes,
-    discord: typeof x.discord === 'string' ? x.discord : ''
+    discord: typeof x.discord === 'string' ? x.discord : '',
+    contact: typeof x.contact === 'string' ? x.contact : ''
   };
 }
 

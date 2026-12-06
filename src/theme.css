@@ -484,3 +484,21 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
   .nav-actions .btn-outline-sm { padding: 6px 8px; letter-spacing: .04em; }
   .nav-link { padding: 10px 6px; letter-spacing: .04em; }
 }
+
+/* "Want a design for your kingdom?" banner, slides down from the top */
+.design-offer { position: fixed; top: 12px; left: 50%; z-index: 950; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px); padding: 8px 6px 8px 16px;
+  background: linear-gradient(180deg, var(--wood-light), var(--wood-dark)); border: 2px solid var(--bronze); border-radius: 8px; box-shadow: 0 0 0 2px var(--wood-dark), 0 12px 30px rgba(0,0,0,.6);
+  transform: translate(-50%, -140%); opacity: 0; transition: transform .45s cubic-bezier(.2,.9,.3,1.2), opacity .3s ease; }
+.design-offer.open { transform: translate(-50%, 0); opacity: 1; }
+.design-offer-rune { font-family: 'Noto Sans Runic', serif; font-size: 1.4rem; color: var(--gold); text-shadow: 0 0 12px rgba(255,150,40,.6); }
+.design-offer-text { margin: 0; font-family: var(--font-heading); font-weight: 700; font-size: .95rem; color: var(--parchment); }
+.design-offer-contact { flex: none; white-space: nowrap; }
+.design-offer-close { flex: none; width: 40px; height: 40px; background: none; border: 0; cursor: pointer; font-size: 1rem; color: var(--gold); }
+.design-offer-close:hover, .design-offer-close:focus-visible { color: var(--gold-light); }
+@media (max-width: 480px) {
+  .design-offer { gap: 8px; padding: 6px 2px 6px 10px; width: calc(100vw - 16px); top: 8px; }
+  .design-offer-rune { display: none; }
+  .design-offer-text { flex: 1; font-size: .85rem; line-height: 1.25; }
+  .design-offer-contact { min-height: 40px; display: inline-flex; align-items: center; padding: 6px 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .design-offer { transition: none; } }
