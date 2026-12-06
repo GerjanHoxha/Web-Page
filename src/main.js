@@ -183,6 +183,16 @@ function renderHome() {
         <button class="portal-card" type="button" onclick="navigateSPA('apply')"><span class="portal-icon" aria-hidden="true">ᚱ</span><h3>Join the Raid</h3><p>Register your warrior and sail with the next migration.</p><span class="portal-btn">Apply</span></button>
       </div>
     </section>
+    <section class="section trailer-section" id="trailer">
+      <div class="section-header"><h2>Watch the Saga</h2></div>
+      <div class="trailer-frame">
+        <button type="button" class="trailer-play" id="trailer-play" aria-label="Play the Viking Rise Anniversary CG Trailer">
+          <img src="https://i.ytimg.com/vi/Y368hjZTrFQ/hqdefault.jpg" alt="" loading="lazy" onerror="this.remove()">
+          <span class="trailer-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+      <p class="gallery-credit">Viking Rise: Anniversary CG Trailer, from the official Viking Rise YouTube channel. © IGG.</p>
+    </section>
     <section class="section gallery-section" id="gallery" hidden>
       <div class="section-header"><h2>Saga in Pictures</h2></div>
       <div class="gallery-grid" id="gallery-grid"></div>
@@ -200,7 +210,21 @@ function afterHome() {
   initChat();
   renderActivityFeed();
   renderGallery();
+  initTrailer();
   animateStats(document.querySelector('.stat-strip'));
+}
+
+function initTrailer() {
+  const btn = document.getElementById('trailer-play');
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    const iframe = document.createElement('iframe');
+    iframe.src = 'https://www.youtube-nocookie.com/embed/Y368hjZTrFQ?autoplay=1&rel=0';
+    iframe.title = 'Viking Rise: Anniversary CG Trailer';
+    iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    iframe.allowFullscreen = true;
+    btn.replaceWith(iframe);
+  }, { once: true });
 }
 
 function renderGallery() {
