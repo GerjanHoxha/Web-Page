@@ -8,7 +8,7 @@ import { AudioEngine } from './audio.js';
 import { I18nEngine } from './i18n.js';
 import { AdminEngine } from './admin.js';
 import { renderNews, afterNews } from './news.js';
-import { leaders, defaultStats, SHARED_ACCESS_CODE } from './data.js';
+import { leaders, defaultStats } from './data.js';
 
 const PLAYER_STORAGE_KEY = 'k500_players';
 const CHAT_STORAGE_KEY = 'k500_chat';
@@ -265,7 +265,7 @@ function renderTable() {
   tbody.innerHTML = list.map((p, i) => `<tr><td style="font-weight:700;color:var(--gold)">#${i + 1}</td><td><strong>${esc(p.name || 'Unknown')}</strong></td><td>${esc(p.currentKingdom || p.kingdom || 'Unassigned')}</td><td style="color:var(--gold-light);font-weight:600">${esc(formatNumber(Number(p.power) || 0))}</td><td><span class="status-indicator"><span class="status-dot"></span> ${esc(p.status || 'Ready')}</span></td></tr>`).join('');
 }
 
-function renderApply() { return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>APPLY FOR MIGRATION</h1></div><section class="section"><div class="form-container glass-card"><form id="roll-form"><div class="form-row"><div class="form-group"><label>In-Game Name *</label><input type="text" id="reg-name" required maxlength="24"></div><div class="form-group"><label>Player ID</label><input type="text" id="reg-id" maxlength="16"></div></div><div class="form-row"><div class="form-group"><label>Current Kingdom *</label><input type="text" id="reg-kingdom" maxlength="40" required></div><div class="form-group"><label>Estimated Might</label><input type="text" id="reg-might" maxlength="12" placeholder="e.g. 52M"></div></div><div class="form-group"><label>Verification Code *</label><input type="password" id="reg-code" maxlength="30" required></div><div class="form-group"><label>Notes</label><input type="text" id="reg-notes" maxlength="100"></div><button class="btn-primary-block" type="submit">🛡️ Apply for Migration</button></form><div id="roll-status-msg" class="status-msg" style="display:none;"></div></div></section></main>`; }
+function renderApply() { return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>APPLY FOR MIGRATION</h1></div><section class="section"><div class="form-container glass-card"><form id="roll-form"><div class="form-row"><div class="form-group"><label>In-Game Name *</label><input type="text" id="reg-name" required maxlength="24"></div><div class="form-group"><label>Player ID</label><input type="text" id="reg-id" maxlength="16"></div></div><div class="form-row"><div class="form-group"><label>Current Kingdom *</label><input type="text" id="reg-kingdom" maxlength="40" required></div><div class="form-group"><label>Estimated Might</label><input type="text" id="reg-might" maxlength="12" placeholder="e.g. 52M"></div></div><div class="form-group"><label>Notes</label><input type="text" id="reg-notes" maxlength="100"></div><button class="btn-primary-block" type="submit">🛡️ Apply for Migration</button></form><div id="roll-status-msg" class="status-msg" style="display:none;"></div></div></section></main>`; }
 function afterApply() { document.getElementById('roll-form')?.addEventListener('submit', handleRollSubmit); }
 
 function handleRollSubmit(e) {
@@ -275,10 +275,8 @@ function handleRollSubmit(e) {
   const kingdom = document.getElementById('reg-kingdom')?.value.trim();
   const might = document.getElementById('reg-might')?.value.trim();
   const notes = document.getElementById('reg-notes')?.value.trim();
-  const code = document.getElementById('reg-code')?.value.trim();
   const msg = document.getElementById('roll-status-msg');
-  if (!name || !kingdom || !code) { if (msg) { msg.style.display='block'; msg.textContent='❌ Please fill in all required fields.'; } return; }
-  if (code !== SHARED_ACCESS_CODE) { if (msg) { msg.style.display='block'; msg.textContent='❌ Invalid verification code.'; } return; }
+  if (!name || !kingdom) { if (msg) { msg.style.display='block'; msg.textContent='❌ Please fill in all required fields.'; } return; }
   let power = 45_000_000;
   const m = might ? might.match(/(\d+(?:\.\d+)?)\s*([mMbBkK])?/i) : null;
   if (m) { let v = parseFloat(m[1]); const u=(m[2]||'').toUpperCase(); if(u==='M')v*=1e6; else if(u==='B')v*=1e9; else if(u==='K')v*=1e3; power=v; }

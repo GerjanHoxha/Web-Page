@@ -5,8 +5,6 @@ export const defaultStats = {
   days: 485
 };
 
-export const SHARED_ACCESS_CODE = 'Varsity24.';
-
 export const leaders = [
   {
     id: 1,

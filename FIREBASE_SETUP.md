@@ -22,4 +22,4 @@ The site uses Firebase Realtime Database for shared site content and Firebase Au
 ## Access
 
 - The admin panel signs in with a Firebase email and password.
-- The public Warrior Roster form uses a submission password set in `src/data.js`. This check runs in the browser and is not real security, so the Firebase rules are what protect the data.
+- The Apply form has no code: anyone can send a request. The Firebase rules only let visitors add requests, not read, change or delete them.
