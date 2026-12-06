@@ -359,15 +359,12 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
   *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
-/* Trailer (official YouTube embed, loads on click) */
-.trailer-frame { position: relative; max-width: 880px; margin: 0 auto; aspect-ratio: 16 / 9; border: 3px solid var(--bronze); border-radius: 6px; overflow: hidden; background: #000; box-shadow: 0 14px 40px rgba(0,0,0,.6); }
-.trailer-frame iframe, .trailer-play { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-.trailer-play { padding: 0; cursor: pointer; background: #000; }
-.trailer-play img { width: 100%; height: 100%; object-fit: cover; opacity: .72; filter: sepia(.35) saturate(.75); transition: opacity .3s, filter .3s; }
-.trailer-play:hover img, .trailer-play:focus-visible img { opacity: 1; filter: none; }
-.trailer-icon { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(0,0,0,.55); border: 3px solid var(--gold); }
-.trailer-icon::after { content: ''; position: absolute; left: 34px; top: 24px; border-style: solid; border-width: 18px 0 18px 28px; border-color: transparent transparent transparent var(--gold); }
-@media (max-width: 600px) { .trailer-icon { width: 64px; height: 64px; } .trailer-icon::after { left: 25px; top: 17px; border-width: 15px 0 15px 22px; } }
+/* Hero background video (official YouTube trailer, muted loop) */
+.hero-video { position: absolute; inset: 0; overflow: hidden; container-type: size; opacity: 0; transition: opacity 1.6s ease; }
+.hero-video.playing { opacity: 1; }
+.hero-video iframe { position: absolute; top: 50%; left: 50%; width: max(100cqw, 177.78cqh); height: max(100cqh, 56.25cqw); transform: translate(-50%, -50%) scale(1.06); border: 0; pointer-events: none; }
+.hero-video::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, rgba(8,5,3,.25), rgba(8,5,3,.7) 75%), linear-gradient(180deg, rgba(8,5,3,.55) 0%, rgba(8,5,3,.15) 35%, rgba(8,5,3,.35) 70%, var(--night, #0b0705) 100%); }
+.hero.has-video .hero-ship > *, .hero.has-video .hero-fog { opacity: 0; transition: opacity 1.2s; }
 
 /* Why Viking Rise tiles */
 .feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }

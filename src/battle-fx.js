@@ -6,6 +6,7 @@
  */
 import { animate, inView, scroll, hover, press, stagger } from 'motion';
 import { startStorm, isLiteDevice } from './storm.js';
+import { wantsHeroVideo, startHeroVideo } from './hero-video.js';
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const rand = (min, max) => min + Math.random() * (max - min);
@@ -109,6 +110,8 @@ export function initHero() {
 
   entrance(hero);
   stops.push(sailOnce(hero));
+  // Desktop: the official trailer fades in behind the title once it plays; the storm then rests.
+  if (wantsHeroVideo()) stops.push(startHeroVideo(hero, () => setTimeout(() => storm?.still(), 1800)));
   stops.push(embers(hero));
   stops.push(parallax(hero));
 
