@@ -9,6 +9,7 @@ import { I18nEngine } from './i18n.js';
 import { AdminEngine } from './admin.js';
 import { renderNews, afterNews } from './news.js';
 import { leaders, councilPhotos, defaultStats } from './data.js';
+import { renderWhySaga, initWhySaga } from './why-saga.js';
 import { renderFeatures, renderExtrasShells, fillExtras, renderCommunityLinks } from './extras.js';
 
 const PLAYER_STORAGE_KEY = 'k500_players';
@@ -87,7 +88,7 @@ function navigate(page, { replace = false } = {}) {
 
   switch (page) {
     case 'home': content.innerHTML = renderHome(); afterHome(); break;
-    case 'why': content.innerHTML = renderWhy(); break;
+    case 'why': content.innerHTML = renderWhy(); initWhySaga(); break;
     case 'stats': content.innerHTML = renderStats(); afterStats(); break;
     case 'leadership': content.innerHTML = renderLeadership(); afterLeadership(); break;
     case 'roster': content.innerHTML = renderRoster(); afterRoster(); break;
@@ -289,7 +290,7 @@ function renderActivityFeed() {
     </div>`).join('');
 }
 
-function renderWhy() { return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>WHY 500? FAMILY MATTERS MOST</h1><p class="section-subtitle">Built on trust, active coordination, and commitment to every warrior in our realm.</p></div><section class="section"><div class="cards-grid"><div class="card glass-card"><div class="card-icon">🛡️</div><h3>One Family First</h3><p class="card-text">Nobody fights alone. Every player is supported by dedicated allies and leadership.</p></div><div class="card glass-card"><div class="card-icon">⚡</div><h3>24/7 Global Presence</h3><p class="card-text">Chat, strategy, rallies, and defense runs happen around the clock.</p></div><div class="card glass-card"><div class="card-icon">👑</div><h3>One Unified Goal</h3><p class="card-text">We plan campaigns together and share battlefield intelligence.</p></div><div class="card glass-card"><div class="card-icon">📜</div><h3>Zero Drama & Fair Loot</h3><p class="card-text">Transparent decisions keep the kingdom strong.</p></div></div></section></main>`; }
+function renderWhy() { return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>WHY 500? FAMILY MATTERS MOST</h1><p class="section-subtitle">Built on trust, active coordination, and commitment to every warrior in our realm.</p></div><section class="section saga-section">${renderWhySaga()}</section></main>`; }
 
 function readStats() {
   let s = window.firebaseData?.read?.('stats');

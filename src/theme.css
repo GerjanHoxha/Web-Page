@@ -415,3 +415,45 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 .social-link:hover, .social-link:focus-visible { color: var(--gold); }
 .social-link.ours { color: var(--gold); }
 @media (max-width: 760px) { .store-row { grid-template-columns: 1fr 1fr; } .codes-join-section { grid-template-columns: 1fr; } }
+
+/* Why 500 saga showcase */
+.saga { position: relative; min-height: clamp(460px, 68vh, 640px); overflow: hidden; border: 3px solid var(--wood-edge); border-radius: 6px; background: #07090c; box-shadow: 0 20px 60px rgba(0,0,0,.65), inset 0 0 0 1px rgba(242,196,107,.15); outline: none; touch-action: pan-y; }
+.saga-storm { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.saga-glow { position: absolute; inset: 0; pointer-events: none; transition: background 1.2s ease; background: radial-gradient(ellipse at 30% 55%, rgba(255,120,40,.35), transparent 60%), linear-gradient(90deg, rgba(8,5,3,.85) 0%, rgba(8,5,3,.35) 55%, rgba(8,5,3,.1)); }
+.saga[data-tone="storm"] .saga-glow { background: radial-gradient(ellipse at 30% 55%, rgba(110,170,255,.32), transparent 60%), linear-gradient(90deg, rgba(4,8,14,.85) 0%, rgba(4,8,14,.35) 55%, transparent); }
+.saga[data-tone="gold"] .saga-glow { background: radial-gradient(ellipse at 30% 55%, rgba(242,196,107,.38), transparent 60%), linear-gradient(90deg, rgba(10,7,3,.85) 0%, rgba(10,7,3,.35) 55%, transparent); }
+.saga[data-tone="mist"] .saga-glow { background: radial-gradient(ellipse at 30% 55%, rgba(200,210,190,.25), transparent 60%), linear-gradient(90deg, rgba(8,9,8,.85) 0%, rgba(8,9,8,.35) 55%, transparent); }
+.saga[data-tone="blood"] .saga-glow { background: radial-gradient(ellipse at 30% 55%, rgba(200,40,30,.38), transparent 60%), linear-gradient(90deg, rgba(12,4,3,.88) 0%, rgba(12,4,3,.35) 55%, transparent); }
+.saga-stage { position: relative; height: 100%; min-height: inherit; }
+.saga-slide { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(140px, 260px) 1fr; align-items: center; gap: clamp(20px, 4vw, 56px); padding: 40px clamp(24px, 7vw, 96px) 120px; }
+.saga-slide[hidden] { display: none; }
+.saga-emblem svg { width: 100%; height: auto; filter: drop-shadow(0 0 30px rgba(242,196,107,.35)) drop-shadow(0 12px 18px rgba(0,0,0,.7)); animation: saga-float 6s ease-in-out infinite; }
+@keyframes saga-float { 50% { transform: translateY(-10px) rotate(2deg); } }
+.saga-copy { position: relative; max-width: 560px; }
+.saga-num { position: absolute; left: -12px; top: -70px; font-family: var(--font-display); font-size: clamp(5rem, 12vw, 9rem); line-height: 1; color: var(--gold); opacity: .18; pointer-events: none; }
+.saga-title { position: relative; font-family: var(--font-display); font-weight: 900; font-size: clamp(1.7rem, 4vw, 3rem); line-height: 1.1; color: var(--gold); text-shadow: 0 3px 0 #000, 0 0 30px rgba(255,140,40,.35); perspective: 600px; }
+.saga-title .w { display: inline-block; white-space: nowrap; }
+.saga-title .c { display: inline-block; transform-origin: 50% 100%; }
+.saga-text { position: relative; margin-top: 14px; font-size: clamp(1rem, 1.6vw, 1.15rem); line-height: 1.55; color: var(--parchment); text-shadow: 0 2px 6px #000; }
+.saga-arrow { position: absolute; top: 45%; z-index: 3; width: 46px; height: 46px; font-size: 1.8rem; line-height: 1; color: var(--gold); background: rgba(0,0,0,.45); border: 2px solid var(--bronze); border-radius: 50%; cursor: pointer; transition: background .2s, border-color .2s; }
+.saga-arrow:hover, .saga-arrow:focus-visible { background: rgba(0,0,0,.75); border-color: var(--gold); }
+.saga-arrow.prev { left: 14px; } .saga-arrow.next { right: 14px; }
+.saga-tabs { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; background: linear-gradient(transparent, rgba(0,0,0,.85) 40%); padding: 28px clamp(12px, 3vw, 32px) 14px; }
+.saga-tab { display: flex; flex-direction: column; gap: 8px; padding: 6px 8px; text-align: left; background: none; border: 0; cursor: pointer; color: var(--text-muted); }
+.saga-tab-label { font-family: var(--font-heading); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; transition: color .3s; }
+.saga-tab.active .saga-tab-label, .saga-tab:hover .saga-tab-label { color: var(--gold); }
+.saga-bar { display: block; height: 3px; background: rgba(242,196,107,.2); overflow: hidden; }
+.saga-fill { display: block; height: 100%; background: var(--gold); transform: scaleX(0); transform-origin: left; box-shadow: 0 0 8px var(--gold); }
+.saga-tab.active .saga-fill { animation: saga-fill 6.5s linear forwards; }
+.saga.paused .saga-fill { animation-play-state: paused; }
+@keyframes saga-fill { to { transform: scaleX(1); } }
+@media (max-width: 760px) {
+  .saga { min-height: 560px; }
+  .saga-slide { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 30px 26px 110px; align-content: center; gap: 18px; }
+  .saga-emblem { width: 130px; }
+  .saga-num { left: 50%; transform: translateX(-50%); top: -40px; }
+  .saga-tab-label { display: none; }
+  .saga-tabs { padding-bottom: 18px; }
+  .saga-arrow { top: auto; bottom: 46px; width: 38px; height: 38px; font-size: 1.4rem; }
+}
+@media (prefers-reduced-motion: reduce) { .saga-emblem svg { animation: none; } .saga-tab.active .saga-fill { animation: none; transform: scaleX(1); } }
