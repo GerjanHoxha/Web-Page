@@ -106,3 +106,15 @@ export const channels = [
   { icon: '✈️', title: 'Telegram Emergency', desc: '24/7 instant alerts for unexpected defense runs and emergency mobilization.', link: 't.me/k500viking' },
   { icon: '🌐', title: 'Global Timezones', desc: 'Dedicated leadership coverage for NA, EU, and Asian timezones.', link: '#' }
 ];
+
+// Official Viking Rise promotional images, linked from the official site (vikingrise.igg.com). © IGG.
+// Used when the admin has not saved a gallery yet; replace them in Council Hall > Gallery.
+export const defaultGallery = [
+  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/080916_64c3bdfcc8a459463.jpg', caption: 'Viking Rise' },
+  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/080937_64c3be11baa769431.jpg', caption: 'Viking Rise' },
+  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/080956_64c3be240bf707840.jpg', caption: 'Viking Rise' },
+  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/081013_64c3be35d2b563348.jpg', caption: 'Viking Rise' },
+  { url: 'https://statics.9458.com/game/1131/news/2023/07/28/081030_64c3be465bfff7768.jpg', caption: 'Viking Rise' },
+  { url: 'https://statics-global.igg.com/assets/nc/vr/2023/official-site-v2/prod/assets/m-bg-fs.jpg', caption: 'Viking Rise' },
+  { url: 'https://statics-global.igg.com/game/news/2025/02/06/023428_67a466046959c4296.jpg', caption: 'Viking Rise' }
+];
