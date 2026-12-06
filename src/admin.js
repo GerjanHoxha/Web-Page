@@ -116,27 +116,26 @@ export class AdminEngine {
   }
 
   _loadStats() {
-    const s = window.firebaseData?.read?.('stats') || readLocal('k500_custom_stats', defaultStats);
+    const s = { ...defaultStats, ...(window.firebaseData?.read?.('stats') || readLocal('k500_custom_stats', defaultStats)) };
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
-    set('edit-stat-power', s.power ?? defaultStats.power);
-    set('edit-stat-kills', s.kills ?? 0);
-    set('edit-stat-alliances', s.alliances ?? defaultStats.alliances);
-    set('edit-stat-days', s.days ?? defaultStats.days);
+    set('edit-stat-power', Math.round((Number(s.power) || 0) / 1_000_000));
+    set('edit-stat-kvk', s.currentKvk);
+    set('edit-stat-kvk-won', s.kvkWon);
   }
 
   _saveStats() {
-    const get = id => parseInt(document.getElementById(id)?.value) || 0;
+    const get = id => parseInt(document.getElementById(id)?.value, 10);
+    const millions = get('edit-stat-power');
     const stats = {
-      power: get('edit-stat-power') || defaultStats.power,
-      kills: get('edit-stat-kills'),
-      alliances: get('edit-stat-alliances') || defaultStats.alliances,
-      days: get('edit-stat-days') || defaultStats.days
+      power: millions > 0 ? millions * 1_000_000 : defaultStats.power,
+      currentKvk: get('edit-stat-kvk') >= 0 ? get('edit-stat-kvk') : defaultStats.currentKvk,
+      kvkWon: get('edit-stat-kvk-won') >= 0 ? get('edit-stat-kvk-won') : defaultStats.kvkWon
     };
     localStorage.setItem('k500_custom_stats', JSON.stringify(stats));
     if (window.firebaseData?.writeSection) {
       window.firebaseData.writeSection('stats', stats).catch(() => {});
     }
-    if (window._currentPage === 'stats') window.navigateSPA('stats');
+    if (window._currentPage === 'stats' || window._currentPage === 'home') window.navigateSPA(window._currentPage, { replace: true });
     this._toast('✅ Kingdom Stats saved!');
     this.audio?.playClick();
   }

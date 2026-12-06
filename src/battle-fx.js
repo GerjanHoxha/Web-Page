@@ -78,6 +78,12 @@ export function countUp(el, target, format = String) {
   animate(0, target, { duration: 2, ease: [0.16, 1, 0.3, 1], onUpdate: v => { el.textContent = format(Math.floor(v)); } });
 }
 
+/** KvK victory stars stamp in one after another. */
+export function popStars(stars) {
+  if (!stars.length || reduced()) return;
+  animate(stars, { opacity: [0, 1], scale: [2.6, 1], rotate: [-90, 0] }, { delay: stagger(0.18, { startDelay: 0.6 }), type: 'spring', stiffness: 380, damping: 12 });
+}
+
 /** A new chat line slides in from the side. */
 export function popIn(el) {
   if (!el || reduced()) return;

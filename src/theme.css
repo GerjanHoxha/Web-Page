@@ -160,7 +160,7 @@ button:disabled { opacity: .6; cursor: progress; }
 .header-divider { display: none; }
 .section-subtitle { color: var(--muted); max-width: 660px; margin: 8px auto 0; }
 
-.stat-strip { position: relative; z-index: 4; max-width: 1280px; margin: -6px auto 0; padding: 0 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.stat-strip { position: relative; z-index: 4; max-width: 1280px; margin: -6px auto 0; padding: 0 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .stat-strip .stat-card { padding: 18px 20px; }
 
 .glass-card, .wood-panel, .stat-card, .card, .leader-card, .roster-controls, .table-container, .form-container, .activity-feed, .news-card, .officer-edit-item {
@@ -213,6 +213,8 @@ button:disabled { opacity: .6; cursor: progress; }
 .card-text { color: #d9c7a6; }
 .stat-card { padding: 28px 20px; text-align: center; }
 .stat-val { font-family: var(--font-heading); font-weight: 900; font-size: clamp(2rem, 4vw, 2.8rem); line-height: 1.1; color: #f7d88e; text-shadow: 0 0 20px rgba(255,150,40,.4); }
+.stat-stars { margin: 2px 0 4px; font-size: 1.35rem; letter-spacing: .12em; color: var(--gold); text-shadow: 0 0 10px rgba(255,170,60,.8); }
+.stat-stars .star { display: inline-block; }
 .stat-label { font-size: .85rem; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
 
 .leadership-grid-8 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
@@ -305,7 +307,6 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 /* ---------- Phones and tablets ---------- */
 @media (max-width: 1000px) {
   .portal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .two-col-section { grid-template-columns: 1fr; }
   .war-banner-left { left: 2%; } .war-banner-right { right: 2%; }
   .torch { display: none; }
@@ -327,7 +328,7 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
   .hero-mountains { bottom: 210px; } .hero-mountains.near { bottom: 170px; }
   .hero-sea { bottom: 110px; }
   .portal-grid { grid-template-columns: 1fr; }
-  .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 16px; }
+  .stat-strip { grid-template-columns: 1fr; gap: 10px; padding: 0 16px; }
   .stat-strip .stat-card { padding: 14px 10px; }
   .stat-strip .stat-label { font-size: .7rem; letter-spacing: .12em; }
   .section-header::before, .section-header::after { display: none; }

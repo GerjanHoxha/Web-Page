@@ -3,7 +3,7 @@
  * Single Page Application — content swaps in #page-content WITHOUT page reload.
  */
 
-import { initSiteFx, initHero, enterPage, countUp, popIn } from './battle-fx.js';
+import { initSiteFx, initHero, enterPage, countUp, popIn, popStars } from './battle-fx.js';
 import { AudioEngine } from './audio.js';
 import { I18nEngine } from './i18n.js';
 import { AdminEngine } from './admin.js';
@@ -29,7 +29,7 @@ window.addEventListener('firebase-data-updated', (event) => {
     if (window._currentPage === 'roster') renderTable();
   }
   if (section === 'councilOfficers' && window._currentPage === 'leadership') navigate('leadership');
-  if (section === 'stats' && window._currentPage === 'stats') navigate('stats');
+  if (section === 'stats' && (window._currentPage === 'stats' || window._currentPage === 'home')) navigate(window._currentPage, { replace: true });
   if (section === 'activityFeed' && window._currentPage === 'home') renderActivityFeed();
 });
 
@@ -137,14 +137,8 @@ function shieldWall() {
   }).join('');
 }
 
-function homeStats() {
-  let s = window.firebaseData?.read?.('stats');
-  if (!s) { try { s = JSON.parse(localStorage.getItem('k500_custom_stats') || 'null'); } catch {} }
-  return { ...defaultStats, ...(s || {}) };
-}
-
 function renderHome() {
-  const s = homeStats();
+  const s = readStats();
   return `
   <header class="hero" id="hero-section">
     <div class="hero-scene" aria-hidden="true">
@@ -179,16 +173,13 @@ function renderHome() {
     <div class="shield-wall" aria-hidden="true">${shieldWall()}</div>
   </header>
   <section class="stat-strip" aria-label="Kingdom stats">
-    <div class="stat-card"><div class="stat-val" data-target="${Number(s.power) || 0}">0</div><div class="stat-label">Kingdom Might</div></div>
-    <div class="stat-card"><div class="stat-val" data-target="${Number(s.kills) || 0}">0</div><div class="stat-label">Foes Slain</div></div>
-    <div class="stat-card"><div class="stat-val" data-target="${Number(s.alliances) || 0}">0</div><div class="stat-label">War Clans</div></div>
-    <div class="stat-card"><div class="stat-val" data-target="${Number(s.days) || 0}">0</div><div class="stat-label">Days of War</div></div>
+    ${statCards(s)}
   </section>
   <main class="main-content">
     <section class="section portal-section">
       <div class="section-header"><h2>The Great Halls</h2></div>
       <div class="portal-grid">
-        <button class="portal-card" type="button" onclick="navigateSPA('stats')"><span class="portal-icon" aria-hidden="true">ᛏ</span><h3>Hall of Might</h3><p>Kingdom power, foes slain, war clans and days of war.</p><span class="portal-btn">Enter</span></button>
+        <button class="portal-card" type="button" onclick="navigateSPA('stats')"><span class="portal-icon" aria-hidden="true">ᛏ</span><h3>Hall of Might</h3><p>Kingdom might, the current KvK and our KvK victories.</p><span class="portal-btn">Enter</span></button>
         <button class="portal-card" type="button" onclick="navigateSPA('leadership')"><span class="portal-icon" aria-hidden="true">ᛟ</span><h3>The Jarl Council</h3><p>The council and war captains who lead Kingdom 500.</p><span class="portal-btn">Enter</span></button>
         <button class="portal-card" type="button" onclick="navigateSPA('roster')"><span class="portal-icon" aria-hidden="true">ᛉ</span><h3>Warrior Saga</h3><p>The roll of every active warrior, ranked by might.</p><span class="portal-btn">Enter</span></button>
         <button class="portal-card" type="button" onclick="navigateSPA('apply')"><span class="portal-icon" aria-hidden="true">ᚱ</span><h3>Join the Raid</h3><p>Register your warrior and sail with the next migration.</p><span class="portal-btn">Apply</span></button>
@@ -205,7 +196,7 @@ function afterHome() {
   initHero();
   initChat();
   renderActivityFeed();
-  document.querySelectorAll('.stat-strip .stat-val').forEach(el => countUp(el, Number(el.dataset.target) || 0, formatNumber));
+  animateStats(document.querySelector('.stat-strip'));
 }
 
 function renderActivityFeed() {
@@ -231,13 +222,41 @@ function renderActivityFeed() {
 
 function renderWhy() { return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>WHY 500? FAMILY MATTERS MOST</h1><p class="section-subtitle">Built on trust, active coordination, and commitment to every warrior in our realm.</p></div><section class="section"><div class="cards-grid"><div class="card glass-card"><div class="card-icon">🛡️</div><h3>One Family First</h3><p class="card-text">Nobody fights alone. Every player is supported by dedicated allies and leadership.</p></div><div class="card glass-card"><div class="card-icon">⚡</div><h3>24/7 Global Presence</h3><p class="card-text">Chat, strategy, rallies, and defense runs happen around the clock.</p></div><div class="card glass-card"><div class="card-icon">👑</div><h3>One Unified Goal</h3><p class="card-text">We plan campaigns together and share battlefield intelligence.</p></div><div class="card glass-card"><div class="card-icon">📜</div><h3>Zero Drama & Fair Loot</h3><p class="card-text">Transparent decisions keep the kingdom strong.</p></div></div></section></main>`; }
 
-function renderStats() {
+function readStats() {
   let s = window.firebaseData?.read?.('stats');
   if (!s) { try { s = JSON.parse(localStorage.getItem('k500_custom_stats') || 'null'); } catch {} }
-  s = { ...defaultStats, ...(s || {}) };
-  return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>KINGDOM STATS & POWER</h1><p class="section-subtitle">Real-time kingdom might, kills, alliances and age.</p></div><section class="section"><div class="stats-grid"><div class="stat-card glass-card"><div class="stat-val" id="stat-power" data-target="${s.power}">0</div><div class="stat-label">Total Kingdom Might</div></div><div class="stat-card glass-card"><div class="stat-val" id="stat-kills" data-target="${s.kills}">0</div><div class="stat-label">Enemy Units Eliminated</div></div><div class="stat-card glass-card"><div class="stat-val" id="stat-alliances" data-target="${s.alliances}">0</div><div class="stat-label">Core War Alliances</div></div><div class="stat-card glass-card"><div class="stat-val" id="stat-days" data-target="${s.days}">0</div><div class="stat-label">Kingdom Days Active</div></div></div></section></main>`;
+  return { ...defaultStats, ...(s || {}) };
 }
-function afterStats() { document.querySelectorAll('.stat-val').forEach(el => countUp(el, Number(el.dataset.target) || 0, formatNumber)); }
+
+// Kingdom might always reads in millions: 100M, 3250M.
+function formatMillions(n) {
+  return Math.round((Number(n) || 0) / 1_000_000) + 'M';
+}
+
+function starRow(count) {
+  const n = Math.max(0, Math.min(Number(count) || 0, 12));
+  return `<div class="stat-stars" aria-hidden="true">${'<span class="star">★</span>'.repeat(n)}</div>`;
+}
+
+function statCards(s) {
+  return `<div class="stat-card"><div class="stat-val" data-target="${Number(s.power) || 0}" data-format="millions">0</div><div class="stat-label">Kingdom Might</div></div>
+    <div class="stat-card"><div class="stat-val" data-target="${Number(s.currentKvk) || 0}" data-format="kvk">0</div><div class="stat-label">Current KvK</div></div>
+    <div class="stat-card"><div class="stat-val" data-target="${Number(s.kvkWon) || 0}">0</div>${starRow(s.kvkWon)}<div class="stat-label">KvK Won</div></div>`;
+}
+
+function animateStats(root) {
+  if (!root) return;
+  root.querySelectorAll('.stat-val').forEach(el => {
+    const fmt = el.dataset.format === 'millions' ? formatMillions : el.dataset.format === 'kvk' ? n => 'KvK ' + n : String;
+    countUp(el, Number(el.dataset.target) || 0, fmt);
+  });
+  if (root.querySelector('.star')) popStars(root.querySelectorAll('.star'));
+}
+
+function renderStats() {
+  return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>KINGDOM STATS & POWER</h1><p class="section-subtitle">Kingdom might, the current KvK and the KvKs we have won.</p></div><section class="section"><div class="stats-grid">${statCards(readStats())}</div></section></main>`;
+}
+function afterStats() { animateStats(document.querySelector('.stats-grid')); }
 
 function renderLeadership() {
   let raw = window.firebaseData?.read('councilOfficers');
