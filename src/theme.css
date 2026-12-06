@@ -358,3 +358,13 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Trailer (official YouTube embed, loads on click) */
+.trailer-frame { position: relative; max-width: 880px; margin: 0 auto; aspect-ratio: 16 / 9; border: 3px solid var(--bronze); border-radius: 6px; overflow: hidden; background: #000; box-shadow: 0 14px 40px rgba(0,0,0,.6); }
+.trailer-frame iframe, .trailer-play { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.trailer-play { padding: 0; cursor: pointer; background: #000; }
+.trailer-play img { width: 100%; height: 100%; object-fit: cover; opacity: .72; filter: sepia(.35) saturate(.75); transition: opacity .3s, filter .3s; }
+.trailer-play:hover img, .trailer-play:focus-visible img { opacity: 1; filter: none; }
+.trailer-icon { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(0,0,0,.55); border: 3px solid var(--gold); }
+.trailer-icon::after { content: ''; position: absolute; left: 34px; top: 24px; border-style: solid; border-width: 18px 0 18px 28px; border-color: transparent transparent transparent var(--gold); }
+@media (max-width: 600px) { .trailer-icon { width: 64px; height: 64px; } .trailer-icon::after { left: 25px; top: 17px; border-width: 15px 0 15px 22px; } }
