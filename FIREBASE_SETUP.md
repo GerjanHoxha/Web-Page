@@ -9,13 +9,15 @@ The site uses Firebase Realtime Database for shared site content and Firebase Au
 3. Under Authentication → Sign-in method, enable Email/Password and Anonymous.
 4. Under Authentication → Settings → Authorized domains, add the domain the site is hosted on.
 5. Under Authentication → Users, create the admin account.
-6. Under Realtime Database → Rules, publish rules that allow public read of `siteData` and restrict writes to the admin account's UID.
+6. Under Realtime Database → Rules, paste the contents of `database.rules.json`, replace every `REPLACE_WITH_ADMIN_UID` with the admin account's User UID (Authentication → Users), and click Publish.
 7. Host the Vite site over HTTPS. The browser imports Firebase's modular SDK from `gstatic`.
 
 ## Data layout
 
 - `siteData/stats`, `siteData/councilOfficers`, `siteData/activityFeed`, `siteData/warriors` and `siteData/dutyLog` hold the site content shared with every visitor.
-- Chat messages and duty registrations are currently stored only in each visitor's browser, not in Firebase.
+- `chat/messages` holds the live chat (the latest 50 are shown). Any signed-in visitor (anonymous included) can add a message; only the admin can edit or delete one.
+- `applications` holds migration requests from the Apply page. Visitors can add one but cannot read them; the admin sees them in the Duty Log tab and can export them as CSV.
+- If Firebase can't be reached, chat falls back to the visitor's own browser.
 
 ## Access
 

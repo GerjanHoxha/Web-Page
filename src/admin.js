@@ -89,7 +89,7 @@ export class AdminEngine {
     if (this.panelBox) this.panelBox.style.display = 'block';
     this._loadStats();
     this._renderOfficers();
-    this._renderDuty();
+    this._loadDuty();
     this._loadActivityFeed();
     window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'activityFeed' } }));
     const cnt = document.getElementById('cms-player-count');
@@ -291,8 +291,21 @@ export class AdminEngine {
     }
   }
 
+  async _loadDuty() {
+    const tbody = document.getElementById('admin-duty-tbody');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">Loading applications…</td></tr>';
+    try {
+      this._dutyLog = await window.firebaseApplications.list();
+    } catch (error) {
+      console.error('[Kingdom 500 Admin] could not load applications', error);
+      this._dutyLog = asList(readLocal('k500_duty_log', []));
+      this._toast('❌ Could not load applications from Firebase. Showing this browser only.');
+    }
+    this._renderDuty();
+  }
+
   _renderDuty() {
-    const log = asList(readLocal('k500_duty_log', []));
+    const log = this._dutyLog || asList(readLocal('k500_duty_log', []));
     const cnt = document.getElementById('duty-count');
     if (cnt) cnt.textContent = log.length;
     const tbody = document.getElementById('admin-duty-tbody');
@@ -313,7 +326,7 @@ export class AdminEngine {
   }
 
   _exportCSV() {
-    const log = asList(readLocal('k500_duty_log', []));
+    const log = this._dutyLog || asList(readLocal('k500_duty_log', []));
     if (!log.length) {
       this._toast('❌ No duty entries to export!');
       return;

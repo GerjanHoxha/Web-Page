@@ -238,17 +238,29 @@ function handleRollSubmit(e) {
   let power = 45_000_000;
   const m = might ? might.match(/(\d+(?:\.\d+)?)\s*([mMbBkK])?/i) : null;
   if (m) { let v = parseFloat(m[1]); const u=(m[2]||'').toUpperCase(); if(u==='M')v*=1e6; else if(u==='B')v*=1e9; else if(u==='K')v*=1e3; power=v; }
-  const entry={rank:players.length+1,name,id:id||`ID-${Math.floor(Math.random()*900000+100000)}`,currentKingdom:kingdom,power,kills:Math.floor(power*0.08),status:'Ready',notes,registeredAt:new Date().toLocaleString([], {dateStyle:'short',timeStyle:'short'})};
-  players.unshift(entry); savePlayers();
-  try { const log=JSON.parse(localStorage.getItem('k500_duty_log')||'[]'); log.unshift(entry); localStorage.setItem('k500_duty_log',JSON.stringify(log)); } catch {}
-  if(msg){msg.style.display='block';msg.textContent=`✅ Hail Warrior ${name}! Your migration request has been registered.`;setTimeout(()=>msg.style.display='none',5000);}
-  document.getElementById('roll-form')?.reset();
+  const entry={name,id:id||`ID-${Math.floor(Math.random()*900000+100000)}`,currentKingdom:kingdom,power,notes,registeredAt:new Date().toLocaleString([], {dateStyle:'short',timeStyle:'short'})};
+  // Applications go to Firebase for the council to review in the admin Duty Log.
+  // They are not added to the public roster; an admin adds approved warriors.
+  const button = document.querySelector('#roll-form button[type="submit"]');
+  if (button) button.disabled = true;
+  const show = text => { if (msg) { msg.style.display = 'block'; msg.textContent = text; } };
+  const submit = window.firebaseApplications?.submit(entry) ?? Promise.reject(new Error('Firebase is unavailable.'));
+  submit.then(() => {
+    show(`✅ Hail Warrior ${name}! Your migration request has been sent to the council.`);
+    document.getElementById('roll-form')?.reset();
+    setTimeout(() => { if (msg) msg.style.display = 'none'; }, 6000);
+  }).catch(error => {
+    console.error('[Kingdom 500 Apply]', error);
+    show('❌ Could not send your request right now. Please try again in a minute.');
+  }).finally(() => { if (button) button.disabled = false; });
 }
 
 function animateCounter(el,target){let current=0;const steps=60;const inc=target/steps;const t=setInterval(()=>{current+=inc;if(current>=target){current=target;clearInterval(t);}el.textContent=formatNumber(Math.floor(current));},30);}
 
-// Chat is stored in this browser and shared live between its open tabs (BroadcastChannel + storage events).
+// Chat goes through Firebase (chat/messages) so every visitor sees it. If Firebase can't be
+// reached it falls back to this browser only, shared live between its open tabs.
 let chatMessages = [];
+let chatOnline = false;
 try { chatMessages = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || '[]'); } catch {}
 if (!Array.isArray(chatMessages)) chatMessages = [];
 
@@ -257,11 +269,22 @@ function storeChat() {
   try { localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(chatMessages)); } catch {}
 }
 
+function chatTime(ts) {
+  return typeof ts === 'number' ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+}
+
 // Called once at startup; listeners must not pile up every time the home page is shown.
 function setupLiveChat() {
+  window.firebaseChat?.subscribe(list => {
+    chatOnline = true;
+    chatMessages = list.map(m => ({ nick: m.nick, text: m.text, time: chatTime(m.ts) || 'now' }));
+    renderChatMessages();
+  }).catch(error => console.error('[Kingdom 500 Chat]', error));
+
   if ('BroadcastChannel' in window) {
     liveChatChannel = new BroadcastChannel(CHAT_CHANNEL_NAME);
     liveChatChannel.onmessage = event => {
+      if (chatOnline) return;
       const incoming = event.data?.type === 'chat' ? event.data.message : null;
       if (!incoming) return;
       const exists = chatMessages.some(m => m.time === incoming.time && m.nick === incoming.nick && m.text === incoming.text);
@@ -269,7 +292,7 @@ function setupLiveChat() {
     };
   }
   window.addEventListener('storage', event => {
-    if (event.key !== CHAT_STORAGE_KEY || !event.newValue) return;
+    if (chatOnline || event.key !== CHAT_STORAGE_KEY || !event.newValue) return;
     try {
       const next = JSON.parse(event.newValue);
       if (Array.isArray(next)) { chatMessages = next; renderChatMessages(); }
@@ -281,7 +304,7 @@ function initChat() {
   const nickInput = document.getElementById('chat-nick');
   if (nickInput && savedChatNick) nickInput.value = savedChatNick;
   renderChatMessages();
-  document.getElementById('chat-form')?.addEventListener('submit', e => {
+  document.getElementById('chat-form')?.addEventListener('submit', async e => {
     e.preventDefault();
     const nick = document.getElementById('chat-nick')?.value.trim();
     const textInput = document.getElementById('chat-text');
@@ -290,12 +313,16 @@ function initChat() {
     if (!text) return;
     savedChatNick = nick;
     try { localStorage.setItem('k500_chat_nick', nick); } catch {}
+    textInput.value = '';
+    if (chatOnline) {
+      try { await window.firebaseChat.send({ nick, text }); return; }
+      catch (error) { console.error('[Kingdom 500 Chat] send failed', error); textInput.value = text; return; }
+    }
     const message = { nick, text, time: now() };
     chatMessages.push(message);
     storeChat();
     liveChatChannel?.postMessage({ type: 'chat', message });
     renderChatMessages();
-    textInput.value = '';
   });
 }
 

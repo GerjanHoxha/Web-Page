@@ -169,3 +169,48 @@ window.firebaseData = {
     return defaultSections[section] || null;
   }
 };
+
+// ---- Live chat: shared by every visitor through chat/messages ----
+const CHAT_LIMIT = 50;
+window.firebaseChat = {
+  // Calls onMessages(list) with the latest messages, now and on every change.
+  // Returns false when Firebase is unavailable, so the page can fall back to local chat.
+  subscribe: async (onMessages) => {
+    if (!(await sdkReady)) return false;
+    await authReady;
+    const q = fb.query(fb.ref(db, 'chat/messages'), fb.orderByChild('ts'), fb.limitToLast(CHAT_LIMIT));
+    fb.onValue(q, snapshot => {
+      const list = [];
+      snapshot.forEach(child => { list.push({ id: child.key, ...child.val() }); });
+      onMessages(list);
+    }, error => logError('Chat listener failed', error));
+    return true;
+  },
+  send: async ({ nick, text }) => {
+    if (!(await sdkReady)) throw new Error('Firebase is unavailable.');
+    const user = await authReady;
+    await fb.push(fb.ref(db, 'chat/messages'), {
+      nick: String(nick).slice(0, 16),
+      text: String(text).slice(0, 200),
+      ts: fb.serverTimestamp(),
+      uid: user?.uid || ''
+    });
+  }
+};
+
+// ---- Migration applications: visitors can add one, only the admin can read them ----
+window.firebaseApplications = {
+  submit: async (entry) => {
+    if (!(await sdkReady)) throw new Error('Firebase is unavailable.');
+    await authReady;
+    await fb.push(fb.ref(db, 'applications'), { ...entry, ts: fb.serverTimestamp() });
+  },
+  // Admin only (the security rules refuse anyone else). Resolves to newest-first list.
+  list: async () => {
+    if (!(await sdkReady)) throw new Error('Firebase is unavailable.');
+    const snapshot = await fb.get(fb.ref(db, 'applications'));
+    const list = [];
+    snapshot.forEach(child => { list.push({ key: child.key, ...child.val() }); });
+    return list.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  }
+};
