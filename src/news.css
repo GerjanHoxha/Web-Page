@@ -1,12 +1,13 @@
-.news-page { max-width: 820px; margin: 0 auto; padding: 24px 16px 60px; }
-.news-title { font-family: var(--font-heading); color: var(--gold-light); letter-spacing: 2px; margin: 12px 0 4px; }
-.news-sub { color: var(--text-muted); margin-bottom: 20px; }
-.news-list { display: flex; flex-direction: column; gap: 16px; }
-.news-card { background: rgba(20, 14, 8, 0.75); border: 1px solid var(--gold-dark); border-left: 4px solid var(--gold); border-radius: 8px; padding: 16px; }
-.news-card h3 { color: var(--gold-light); margin: 0 0 8px; }
-.news-card img { max-width: 100%; border-radius: 6px; margin: 4px 0 10px; }
-.news-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 10px; }
-.news-meta { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 0.8rem; color: var(--text-muted); }
-.news-meta a { color: var(--gold); text-decoration: none; }
-.news-meta a:hover { text-decoration: underline; }
-.news-empty { color: var(--text-muted); text-align: center; padding: 24px 0; }
+/* Molten Forge news */
+.news-page { max-width:820px; margin:0 auto; padding:24px 16px 60px; }
+.news-title { font-family:var(--font-heading); color:var(--a2); letter-spacing:.02em; text-transform:uppercase; margin:12px 0 4px; }
+.news-sub { color:var(--muted); margin-bottom:20px; }
+.news-list { display:flex; flex-direction:column; gap:16px; }
+.news-card { background:var(--card); border:1px solid var(--border); border-left:4px solid var(--a1); border-radius:3px; padding:16px; }
+.news-card h3 { color:var(--a2); margin:0 0 8px; font-family:var(--font-heading); text-transform:uppercase; }
+.news-card img { max-width:100%; border-radius:3px; margin:4px 0 10px; }
+.news-text { white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 10px; }
+.news-meta { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:.8rem; color:var(--muted); }
+.news-meta a { color:var(--a1); text-decoration:none; }
+.news-meta a:hover { color:var(--a2); }
+.news-empty { color:var(--muted); text-align:center; padding:24px 0; }
