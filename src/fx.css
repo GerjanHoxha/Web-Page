@@ -1,3 +1,4 @@
+
 /* Optional, decorative Viking atmosphere. Every effect layer ignores pointer input. */
 .fx-scene, .fx-scene * { pointer-events: none !important; }
 .fx-scene { position: absolute; inset: 0; z-index: 0; overflow: hidden; contain: paint; }
@@ -46,6 +47,4 @@
 @keyframes fx-flash { 50% { opacity: .88; } }
 @media (max-width: 700px) { .fx-moon { right: 9%; top: 8%; } .fx-ship { bottom: 4%; } .fx-toggle { right: 9px; bottom: 9px; } }
 @media (prefers-reduced-motion: reduce) {
-  .fx-scene *, .fx-enabled .hero-center h1, .fx-enabled .brazier::after, .fx-enabled .section-header h2::after { animation: none !important; transition: opacity .2s ease !important; }
-  .fx-enabled .fx-observed { transform: none; }
 }
