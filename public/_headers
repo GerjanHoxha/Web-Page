@@ -1,0 +1,13 @@
+# Security headers for every page and file the Cloudflare Worker serves from dist/.
+# Content-Security-Policy: only our own scripts plus Firebase (gstatic + the database) may run;
+# no inline scripts, no plugins, and no other site may show this site in a frame.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.gstatic.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self'; connect-src 'self' https://*.googleapis.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://www.gstatic.com; frame-src https://www.youtube-nocookie.com https://vikingrise500.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+
+/sw.js
+  Cache-Control: no-cache

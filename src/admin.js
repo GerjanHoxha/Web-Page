@@ -40,6 +40,10 @@ export class AdminEngine {
   }
 
   _bindStatic() {
+    document.getElementById('activity-feed-preview')?.addEventListener('click', e => {
+      const b = e.target.closest('[data-del-feed]');
+      if (b) this._deleteActivityItem(Number(b.dataset.delFeed));
+    });
     document.getElementById('admin-trigger')?.addEventListener('click', () => this.openModal());
     document.getElementById('footer-admin-btn')?.addEventListener('click', () => this.openModal());
 
@@ -398,7 +402,7 @@ export class AdminEngine {
             <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:4px">${esc(item.text)}</p>
             <span style="font-size:0.75rem;color:var(--text-muted)">${esc(item.time || 'Just now')}</span>
           </div>
-          <button class="btn-gold-sm" style="padding:4px 8px;font-size:0.7rem" onclick="window.adminEngine._deleteActivityItem(${idx})">Remove</button>
+          <button class="btn-gold-sm" style="padding:4px 8px;font-size:0.7rem" data-del-feed="${idx}">Remove</button>
         </div>
       </div>`).join('');
   }
@@ -491,7 +495,14 @@ export class AdminEngine {
       return;
     }
     const hdr = ['In-Game Name', 'Player ID', 'Current Kingdom', 'Might', 'Notes', 'Registration Time'];
-    const rows = log.map(r => [r.name, r.id || '', r.currentKingdom || r.kingdom || '', r.power, r.notes || '', r.registeredAt || ''].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`));
+    // Anyone can send an application, so a value starting with = + - @ (or a tab/return) could run as a
+    // formula when the CSV is opened in Excel or Sheets. A leading ' makes it plain text.
+    const cell = v => {
+      let t = String(v ?? '');
+      if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(t)) t = "'" + t;
+      return `"${t.replace(/"/g, '""')}"`;
+    };
+    const rows = log.map(r => [r.name, r.id || '', r.currentKingdom || r.kingdom || '', r.power, r.notes || '', r.registeredAt || ''].map(cell));
     const csv = 'data:text/csv;charset=utf-8,' + encodeURIComponent([hdr.join(','), ...rows.map(r => r.join(','))].join('\n'));
     const a = Object.assign(document.createElement('a'), { href: csv, download: `K500_Duty_${new Date().toISOString().slice(0, 10)}.csv` });
     document.body.appendChild(a); a.click(); a.remove();
