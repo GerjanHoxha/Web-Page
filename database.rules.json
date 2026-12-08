@@ -90,6 +90,27 @@
         ".validate": "newData.val() === '500'"
       }
     },
+    "players": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && auth.provider !== 'anonymous'",
+        "valhalla": {
+          ".validate": "newData.hasChildren(['data', 'ts'])",
+          "data": {
+            ".validate": "newData.isString() && newData.val().length <= 200000"
+          },
+          "ts": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
     "opinions": {
       ".read": true,
       "$slot": {

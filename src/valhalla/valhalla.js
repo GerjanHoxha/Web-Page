@@ -2,6 +2,8 @@ import { guides, guideGroups } from './guides.js';
 import './valhalla.css';
 import { viewTroops, troopClick, troopInput } from './troops.js';
 import { viewPlan, planClick, planInput } from './plan.js';
+import { viewSpeedups, speedClick, speedInput } from './speedups.js';
+import { initAccount, accountPill, accountBox, accountClick, accountSubmit, queueSave } from './account.js';
 
 // Valhalla Guide page: a hub with four sections (Troops, Building, Research, Guides),
 // laid out like valhallaguide.com: side menu, paper sheet in the middle, quick switch.
@@ -13,6 +15,7 @@ const SECTIONS = [
   { id: 'troops', rune: 'ᛏ', title: 'Troops', text: 'Train, heal and promote' },
   { id: 'building', rune: 'ᚺ', title: 'Building', text: 'Upgrade cost and time' },
   { id: 'research', rune: 'ᚨ', title: 'Research', text: 'Research cost and time' },
+  { id: 'speedups', rune: 'ᛊ', title: 'My Speedups', text: 'Your bag, saved to your account' },
   { id: 'guides', rune: 'ᚱ', title: 'Guides', text: 'How the game works' }
 ];
 
@@ -43,9 +46,11 @@ function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.sheets) return s; } catch {}
   return { view: 'home', mode: 'train', group: { building: 'City Building', research: 'Basic Internal Affairs' }, guide: 'beginner', open: 'basic', sheets: {} };
 }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} queueSave(); };
+const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
 // ---------- shell ----------
+let accountWired = false;
 export function renderValhalla(backBtn) {
   return `<main class="main-content subpage-content vg-page"><div class="subpage-header">${backBtn}<h1 class="tc-title">VALHALLA GUIDE</h1><p class="section-subtitle">Viking Rise calculators and guides for Kingdom 500. Work it out on paper before you spend a single speedup.</p></div>
     <section class="section vg-section"><div class="vg-app" id="vg-app"></div></section></main>`;
@@ -55,6 +60,15 @@ export function initValhalla() {
   const app = document.getElementById('vg-app');
   if (!app) return;
   draw();
+  if (!accountWired) {
+    accountWired = true;
+    initAccount({
+      get: () => S,
+      set: next => { const base = load(); S = { ...base, ...next, group: { ...base.group, ...(next.group || {}) }, sheets: next.sheets || {} }; saveLocal(); },
+      redraw: () => { if (document.getElementById('vg-app')) draw(); }
+    });
+  }
+  app.addEventListener('submit', e => { if (e.target.dataset.acctform) { e.preventDefault(); accountSubmit(e.target); } });
   app.addEventListener('click', onClick);
   app.addEventListener('input', onInput);
   app.addEventListener('change', onInput);
@@ -64,12 +78,12 @@ function draw() {
   const app = document.getElementById('vg-app');
   if (!app) return;
   const sec = SECTIONS.find(s => s.id === S.view);
-  app.innerHTML = `<header class="vg-top"><span class="vg-brush">${sec ? sec.title : 'Valhalla Guide'}</span>${S.view === 'home' ? '' : '<button type="button" class="vg-pill" data-go="home">Hub</button>'}</header>
-    ${S.view === 'home' ? viewHome() : `<div class="vg-body"><aside class="vg-side">${side()}${quick()}</aside><div class="vg-main">${S.view === 'guides' ? viewGuide() : S.view === 'troops' ? viewTroops(S, save) : viewPlan(S, CALC[S.view].groups)}</div></div>`}`;
+  app.innerHTML = `<header class="vg-top"><span class="vg-brush">${sec ? sec.title : 'Valhalla Guide'}</span><span class="vg-top-r">${accountPill()}${S.view === 'home' ? '' : '<button type="button" class="vg-pill" data-go="home">Hub</button>'}</span></header>
+    ${S.view === 'home' ? viewHome() : `<div class="vg-body"><aside class="vg-side">${side()}${quick()}</aside><div class="vg-main">${S.view === 'guides' ? viewGuide() : S.view === 'speedups' ? viewSpeedups(S, accountBox()) : S.view === 'troops' ? viewTroops(S, save) : viewPlan(S, CALC[S.view].groups)}</div></div>`}`;
 }
 
 function viewHome() {
-  return `<div class="vg-hub"><p class="vg-hub-lead">Pick a sheet. Every calculator runs here on the page and keeps your numbers in this browser.</p>
+  return `<div class="vg-hub"><p class="vg-hub-lead">Pick a sheet. Every calculator runs here on the page. Sign in and your speedups and plans are saved to your account.</p>
     <div class="vg-entries">${SECTIONS.map(s => `<button type="button" class="vg-entry" data-go="${s.id}"><span class="feature-rune" aria-hidden="true">${s.rune}</span><span class="vg-entry-t">${s.title}</span><span class="vg-entry-x">${s.text}</span></button>`).join('')}</div></div>`;
 }
 
@@ -79,6 +93,7 @@ function quick() {
 
 function side() {
   if (S.view === 'troops') return `<nav class="vg-groups">${CALC.troops.modes.map(([id, label]) => `<button type="button" class="vg-group${S.mode === id ? ' on' : ''}" data-mode="${id}"><span class="vg-ico" aria-hidden="true">${{ train: '⚔', heal: '✚', promote: '⌃' }[id]}</span>${label}</button>`).join('')}</nav>`;
+  if (S.view === 'speedups') return `<nav class="vg-groups"><p class="vg-side-l">Check a plan with your speedups</p>${SECTIONS.filter(s => ['troops', 'building', 'research'].includes(s.id)).map(s => `<button type="button" class="vg-group" data-go="${s.id}"><span class="vg-ico" aria-hidden="true">${s.rune}</span>${s.title}</button>`).join('')}</nav>`;
   if (S.view === 'building' || S.view === 'research') {
     const groups = Object.keys(CALC[S.view].groups);
     return `<nav class="vg-groups">${groups.map(g => `<button type="button" class="vg-group${S.group[S.view] === g ? ' on' : ''}" data-group="${esc(g)}">${esc(g)}</button>`).join('')}</nav>`;
@@ -108,6 +123,8 @@ function onClick(e) {
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
+  if (d.acct) { accountClick(d); return; }
+  if (S.view === 'speedups' && speedClick(d, S, save, draw)) return;
   if (S.view === 'troops' && troopClick(d, S, save, draw)) return;
   if ((S.view === 'building' || S.view === 'research') && planClick(d, S, save, draw)) return;
   if (d.go) { S.view = d.go; save(); draw(); document.getElementById('vg-app').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
@@ -121,6 +138,7 @@ function onClick(e) {
 function onInput(e) {
   const el = e.target;
   const d = el.dataset;
+  if (S.view === 'speedups') { speedInput(el, S, save); return; }
   if (S.view === 'troops') { troopInput(el, e, S, save, draw); return; }
   if (S.view === 'building' || S.view === 'research') planInput(el, e, S, save, CALC[S.view].groups);
 }

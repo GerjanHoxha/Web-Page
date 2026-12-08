@@ -1,4 +1,5 @@
 import { TRAIN, HEAL, ROMAN, TIER_COLORS } from './troop-data.js';
+import { coverage } from './speedups.js';
 
 // Troops calculator: tier cards, a stats panel and a resource bar with the Actual Time,
 // in the same layout as the Valhalla Guide troops screen.
@@ -66,7 +67,7 @@ function compute(S) {
   const time = per.time * n / (1 + speed / 100);
   const cap = num(T.cap);
   return {
-    n, res, time,
+    n, res, time, perUnit: { time: per.time / (1 + speed / 100), res: per.res.map(v => v * (1 - save / 100)) },
     might: n * might,
     vr: mode === 'heal' ? null : n * might * 10,
     quick: mode === 'heal' || !cap || !n ? null : Math.ceil(n / cap),
@@ -107,6 +108,7 @@ export function viewTroops(S) {
       ${field('VR Points', c.vr ? '+' + big(c.vr) : '–', c.vr ? 'up' : '')}
       ${field(isPro ? 'Quick Promote' : 'Quick Train', c.quick ? '×' + c.quick : '–', c.quick ? 'gold' : '')}
     </div>
+    ${coverage(S, isHeal ? 'healing' : 'training', c.n && !c.badPromote ? { time: c.time, res: c.res } : { time: 0 }, c.badPromote ? null : c.perUnit, isHeal ? 'heals' : 'troops')}
     ${T.showCosts ? costsTable(T, buffKind) : ''}
     <div class="vt-res" aria-live="polite">
       <div class="vt-res-list">${RES.map(([k, label, ico], j) => `<span class="vt-r" title="${label}"><i aria-hidden="true">${ico}</i><span class="sr-only">${label}</span>${c.n ? short(c.res[j]) : '–'}</span>`).join('')}</div>
@@ -118,12 +120,13 @@ export function viewTroops(S) {
 
 function costsTable(T, kind) {
   const rows = table(T, kind);
-  const known = i => kind === 'heal' ? i === 6 : [3, 5, 6].includes(i);
+  const known = i => kind === 'heal' ? i === 6 : i <= 6;
+  const mightKnown = kind === 'train';
   const cell = (i, k, v) => `<td><input inputmode="decimal" data-tedit="${kind}" data-i="${i}" data-k="${k}" value="${esc((T.edits[kind][i] || {})[k] ?? '')}" placeholder="${v}" aria-label="${k}"></td>`;
   return `<div class="vt-costs"><h4>${kind === 'heal' ? 'Healing' : 'Training'} cost for one troop</h4>
-    <p>Green rows match the game screens. The rest are estimates (est.). Type over any value to use your own; empty boxes use the value shown.</p>
+    <p>Green rows come from the game (training: Chief's Hall 25 with normal buffs, so leave Training speed at 0 unless you have more). The rest are estimates (est.). Type over any value to use your own; empty boxes use the value shown.</p>
     <div class="vt-scroll"><table><thead><tr><th>Tier</th>${kind === 'train' ? '<th>Might</th>' : ''}${RES.map(r => `<th>${r[2]} ${r[1]}</th>`).join('')}<th>Seconds</th><th></th></tr></thead><tbody>
-    ${rows.map((r, i) => `<tr class="${known(i) ? 'known' : ''}"><th>T${i + 1}</th>${kind === 'train' ? cell(i, 'might', r.might) : ''}${r.res.map((v, j) => cell(i, 'r' + j, v)).join('')}${cell(i, 'time', r.time)}<td class="vt-src">${kind === 'heal' && i === 6 ? 'game' : kind === 'train' && i === 6 ? 'might: game' : kind === 'train' && (i === 3 || i === 5) ? 'T4→T6: game' : 'est.'}</td></tr>`).join('')}
+    ${rows.map((r, i) => `<tr class="${known(i) ? 'known' : ''}"><th>T${i + 1}</th>${kind === 'train' ? cell(i, 'might', r.might) : ''}${r.res.map((v, j) => cell(i, 'r' + j, v)).join('')}${cell(i, 'time', r.time)}<td class="vt-src">${kind === 'heal' && i === 6 ? 'game' : kind === 'train' && i <= 6 ? 'your game' : mightKnown ? 'might: game, rest est.' : 'est.'}</td></tr>`).join('')}
     </tbody></table></div></div>`;
 }
 
@@ -167,4 +170,6 @@ function refresh(S) {
     const a = box.querySelectorAll(sel), b = fresh.querySelectorAll(sel);
     a.forEach((el, i) => { if (b[i]) { el.innerHTML = b[i].innerHTML; el.className = b[i].className; } });
   });
+  const oldCheck = box.querySelector('.vs-check'), newCheck = fresh.querySelector('.vs-check');
+  if (oldCheck && newCheck) oldCheck.replaceWith(newCheck);
 }

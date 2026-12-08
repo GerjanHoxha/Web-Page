@@ -115,6 +115,8 @@ export class AdminEngine {
         const code = error?.code || '';
         this.errTxt.textContent = code === 'k500/unavailable' || code === 'auth/network-request-failed'
           ? '❌ Could not reach the sign-in service. Check your connection and try again.'
+          : code === 'k500/not-admin'
+            ? '❌ This is a player account, not the council admin.'
           : code === 'auth/too-many-requests'
             ? '❌ Too many attempts. Please wait a few minutes and try again.'
             : '❌ Wrong email or password.';

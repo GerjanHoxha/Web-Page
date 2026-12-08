@@ -58,6 +58,15 @@ window.firebaseAuth = {
   login: async (email, password) => {
     if (!(await sdkReady)) throw Object.assign(new Error('Firebase is unavailable.'), { code: 'k500/unavailable' });
     await fb.signInWithEmailAndPassword(fb.auth, email, password);
+    // Players also sign in with email and password, so check that this account is the admin:
+    // only the admin may read applications. Anyone else is signed out again.
+    try {
+      await fb.get(fb.query(fb.ref(db, 'applications'), fb.limitToFirst(1)));
+    } catch (error) {
+      await fb.signOut(fb.auth);
+      await fb.signInAnonymously(fb.auth).catch(() => {});
+      throw Object.assign(new Error('This account is not the admin.'), { code: 'k500/not-admin', cause: error });
+    }
   },
   logout: async () => {
     if (!(await sdkReady)) return;
@@ -310,3 +319,48 @@ sdkReady.then(ok => {
     announce('rosterJoins');
   }, error => logError('Roster listener failed', error));
 });
+
+// ---- Player accounts: email + password, each player's own data in players/<uid> ----
+// Only the signed-in player can read or write their own entry (see database.rules.json).
+const playerWatchers = new Set();
+let playerNow = null;
+const asPlayer = user => user && !user.isAnonymous ? { uid: user.uid, email: user.email || '', name: user.displayName || (user.email || '').split('@')[0] } : null;
+sdkReady.then(ok => {
+  if (!ok) return;
+  fb.onAuthStateChanged(fb.auth, user => {
+    playerNow = asPlayer(user);
+    playerWatchers.forEach(cb => { try { cb(playerNow); } catch (error) { logError('Player watcher failed', error); } });
+  });
+});
+const needSdk = async () => {
+  if (!(await sdkReady)) throw Object.assign(new Error('Firebase is unavailable.'), { code: 'k500/unavailable' });
+};
+window.firebasePlayer = {
+  get current() { return playerNow; },
+  // Calls cb(player or null) now and whenever the player signs in or out. Returns an unsubscribe function.
+  watch(cb) { playerWatchers.add(cb); cb(playerNow); return () => playerWatchers.delete(cb); },
+  signUp: async (name, email, password) => {
+    await needSdk();
+    const cred = await fb.createUserWithEmailAndPassword(fb.auth, email, password);
+    if (name) await fb.updateProfile(cred.user, { displayName: String(name).slice(0, 24) });
+    playerNow = asPlayer(fb.auth.currentUser);
+    playerWatchers.forEach(cb => cb(playerNow));
+  },
+  signIn: async (email, password) => { await needSdk(); await fb.signInWithEmailAndPassword(fb.auth, email, password); },
+  signOut: async () => { await needSdk(); await fb.signOut(fb.auth); await fb.signInAnonymously(fb.auth).catch(() => {}); },
+  resetPassword: async (email) => { await needSdk(); await fb.sendPasswordResetEmail(fb.auth, email); },
+  // Reads this player's saved Valhalla Guide data (a JSON string) or null.
+  load: async () => {
+    await needSdk();
+    const user = fb.auth.currentUser;
+    if (!user || user.isAnonymous) return null;
+    const snap = await fb.get(fb.ref(db, `players/${user.uid}/valhalla`));
+    return snap.exists() ? snap.val() : null;
+  },
+  save: async (data) => {
+    await needSdk();
+    const user = fb.auth.currentUser;
+    if (!user || user.isAnonymous) throw Object.assign(new Error('Not signed in.'), { code: 'k500/no-player' });
+    await fb.set(fb.ref(db, `players/${user.uid}/valhalla`), { data: String(data), ts: fb.serverTimestamp() });
+  }
+};

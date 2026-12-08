@@ -1,28 +1,35 @@
 // Per-troop numbers for the Troops calculator, one entry per tier (T1–T10).
 // res = [food, lumber, stone, gold]; time in seconds, before any buffs.
 //
-// "game" values were read from the in-game / calculator screens Kingdom 500 shared:
-//   - T7 might is 13 (7,000 T7 trained = +91,000 Might).
+// T1–T7 training cost and time come from Kingdom 500's own game (Chief's Hall 25, normal game buffs),
+// given per 1,000 troops: food = lumber = stone; time as hours:minutes per 1,000.
+//   T1 40K / gold 0 / 2:15   T2 65K / 0 / 4:31   T3 115K / 15K / 6:47   T4 165K / 20K / 9:00
+//   T5 300K / 50K / 12:03    T6 400K / 150K / 14:50   T7 600K / 500K / 22:00
+// T8–T10 are estimates that keep growing by 1.5x per tier, as T6 -> T7 does.
+// Other "game" values, from the calculator screens Kingdom 500 shared:
+//   - Might per troop, from the game: T1 1, T2 2, T3 4, T4 5, T5 7, T6 9, T7 13, T8 14, T9 16, T10 18.
 //   - VR Points are 10 x Might.
 //   - Healing one T7 costs 120 food, 120 lumber, 120 stone, 150 gold and 5 seconds.
-//   - Promoting T4 -> T6 costs 235 food, 235 lumber, 175 stone, 130 gold and 45 seconds per troop, +4 Might.
-// Everything else is an estimate that fits those numbers. Members can correct any value
-// on the page (Troop costs), and the change is kept in their browser.
+// Everything else is an estimate. Members can correct any value on the page (Troop costs).
+
+const per1000 = (res, gold, h, m) => ({ res: [res, res, res, gold].map(v => v / 1000), time: (h * 3600 + m * 60) / 1000 });
+const T7 = per1000(600000, 500000, 22, 0);
+const grow = (n, base) => ({ res: base.res.map(v => Math.round(v * 1.5 ** n)), time: +(base.time * 1.5 ** n).toFixed(1) });
 
 export const TIER_COLORS = ['#6b6a6b', '#4f8a65', '#4f8a65', '#5574b8', '#7a64b2', '#9563a8', '#b38a2a', '#5a4a22', '#5a3420', '#4e2c1c'];
 export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
 export const TRAIN = [
-  { might: 1, res: [50, 50, 0, 0], time: 3 },
-  { might: 2, res: [60, 60, 45, 0], time: 6 },
-  { might: 3, res: [80, 80, 60, 0], time: 10 },
-  { might: 4, res: [100, 100, 75, 20], time: 15 },
-  { might: 6, res: [200, 200, 150, 75], time: 30 },
-  { might: 8, res: [335, 335, 250, 150], time: 60 },
-  { might: 13, res: [480, 480, 480, 600], time: 90 },
-  { might: 18, res: [720, 720, 720, 900], time: 120 },
-  { might: 24, res: [1000, 1000, 1000, 1250], time: 160 },
-  { might: 32, res: [1400, 1400, 1400, 1750], time: 210 }
+  { might: 1, ...per1000(40000, 0, 2, 15) },
+  { might: 2, ...per1000(65000, 0, 4, 31) },
+  { might: 4, ...per1000(115000, 15000, 6, 47) },
+  { might: 5, ...per1000(165000, 20000, 9, 0) },
+  { might: 7, ...per1000(300000, 50000, 12, 3) },
+  { might: 9, ...per1000(400000, 150000, 14, 50) },
+  { might: 13, ...T7 },
+  { might: 14, ...grow(1, T7) },
+  { might: 16, ...grow(2, T7) },
+  { might: 18, ...grow(3, T7) }
 ];
 
 // Healing: one troop, resources and seconds.
@@ -39,5 +46,4 @@ export const HEAL = [
   { res: [350, 350, 350, 438], time: 12 }
 ];
 
-// Which numbers came straight from the game screens (the rest are estimates).
-export const FROM_GAME = { train: { 6: ['might'] }, heal: { 6: ['res', 'time'] }, promote: '4-6' };
+
