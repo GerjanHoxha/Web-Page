@@ -163,6 +163,19 @@
           ".validate": false
         }
       }
+    },
+    "presence": {
+      ".read": true,
+      "$id": {
+        ".write": "auth != null && (!data.exists() || !newData.exists())",
+        ".validate": "newData.hasChildren(['ts'])",
+        "ts": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }
