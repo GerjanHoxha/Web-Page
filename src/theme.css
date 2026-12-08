@@ -641,3 +641,45 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
   .nav-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; overflow: visible; }
   .nav-link { padding: 8px 4px; text-align: center; white-space: nowrap; }
 }
+
+/* ---------- Council Hall: "Are you sure?" box and "Changes saved" check ---------- */
+.k-confirm, .k-saved { position: fixed; inset: 0; z-index: 1100; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.k-confirm { background: rgba(10,6,4,.7); }
+.k-confirm-card, .k-saved-card { width: min(100%, 380px); padding: 24px 22px; text-align: center; animation: k-pop .22s cubic-bezier(.2,.9,.3,1.3); }
+.k-confirm-card h3 { font-family: var(--font-heading); font-weight: 900; color: var(--gold); letter-spacing: .06em; margin-bottom: 8px; }
+.k-confirm-card p { color: var(--parchment); margin-bottom: 18px; }
+.k-confirm-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.k-confirm-actions button { flex: 1 1 120px; }
+.k-saved { pointer-events: auto; transition: opacity .3s; }
+.k-saved.out { opacity: 0; }
+.k-saved-card { display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(100%, 300px); box-shadow: var(--panel-shadow), 0 0 0 2px var(--gold-deep), 0 0 40px rgba(242,196,107,.35); }
+.k-saved-card strong { font-family: var(--font-heading); font-weight: 900; font-size: 1.2rem; letter-spacing: .08em; color: var(--gold-light); text-transform: uppercase; }
+.k-saved-card span { color: var(--muted); font-size: .95rem; }
+.k-saved-check { width: 72px; height: 72px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.k-saved-check circle { stroke: var(--gold); stroke-width: 3; fill: rgba(242,196,107,.1); }
+.k-saved-check path { stroke: #4ade80; stroke-width: 5; stroke-dasharray: 40; stroke-dashoffset: 40; animation: k-draw .45s .12s ease-out forwards; }
+@keyframes k-pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes k-draw { to { stroke-dashoffset: 0; } }
+
+/* ---------- Top menu folds away on scroll down; a thin bar brings it back ---------- */
+.nav { transition: transform .3s ease; }
+.nav.is-folded { transform: translateY(calc(-100% - 12px)); }
+.nav-mini { position: fixed; top: 0; left: 0; right: 0; z-index: 51; height: 34px; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer;
+  font-family: var(--font-heading); font-weight: 700; font-size: .75rem; letter-spacing: .2em; color: var(--gold); text-transform: uppercase;
+  background: linear-gradient(#3a2618, #24170f); border: 0; border-bottom: 2px solid var(--bronze); box-shadow: 0 4px 14px rgba(0,0,0,.55);
+  transform: translateY(-110%); transition: transform .3s ease; }
+.nav-mini.show { transform: translateY(0); }
+.nav-mini:hover, .nav-mini:focus-visible { color: var(--gold-light); }
+.nav-mini-bars { display: inline-flex; flex-direction: column; gap: 3px; }
+.nav-mini-bars i { display: block; width: 18px; height: 2px; background: currentColor; }
+@media (prefers-reduced-motion: reduce) { .nav, .nav-mini { transition: none; } .k-confirm-card, .k-saved-card, .k-saved-check path { animation: none; stroke-dashoffset: 0; } }
+
+/* ---------- Council Hall on phones: one full-screen panel, the page behind it stays still ---------- */
+@media (max-width: 760px) {
+  html.k-modal-open, html.k-modal-open body { overflow: hidden; }
+  .modal-overlay { padding: 0; background: var(--night); backdrop-filter: none; }
+  .modal-overlay .modal-card { width: 100%; height: 100%; max-height: none; height: 100dvh; border-radius: 0; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: 90px; }
+  .modal-overlay .modal-close-btn { position: sticky; top: 0; float: right; margin: -8px -4px 0 0; z-index: 2; }
+  .admin-tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .admin-tab-btn { flex: none; white-space: nowrap; }
+}

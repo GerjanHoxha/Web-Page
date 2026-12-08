@@ -72,12 +72,14 @@ export class AdminEngine {
   openModal() {
     this.audio?.playClick();
     this.modal?.classList.add('active');
+    document.documentElement.classList.add('k-modal-open');
     if (this.authed) this._showPanel();
     else this._showAuth();
   }
 
   close() {
     this.modal?.classList.remove('active');
+    document.documentElement.classList.remove('k-modal-open');
   }
 
   _showAuth() {
@@ -132,7 +134,8 @@ export class AdminEngine {
     set('edit-stat-kvk-won', s.kvkWon);
   }
 
-  _saveStats() {
+  async _saveStats() {
+    if (!(await this._confirm('Save the new Kingdom Stats?'))) return;
     const get = id => parseInt(document.getElementById(id)?.value, 10);
     const millions = get('edit-stat-power');
     const stats = {
@@ -141,12 +144,9 @@ export class AdminEngine {
       kvkWon: get('edit-stat-kvk-won') >= 0 ? get('edit-stat-kvk-won') : defaultStats.kvkWon
     };
     localStorage.setItem('k500_custom_stats', JSON.stringify(stats));
-    if (window.firebaseData?.writeSection) {
-      window.firebaseData.writeSection('stats', stats).catch(() => {});
-    }
+    const ok = await this._write('save-stats-btn', 'stats', stats);
     if (window._currentPage === 'stats' || window._currentPage === 'home') window.navigateSPA(window._currentPage, { replace: true });
-    this._toast('✅ Kingdom Stats saved!');
-    this.audio?.playClick();
+    if (ok) this._saved('Kingdom Stats saved');
   }
 
   _renderOfficers() {
@@ -214,19 +214,14 @@ export class AdminEngine {
     });
   }
 
-  _saveGallery() {
+  async _saveGallery() {
+    if (!(await this._confirm('Save the Gallery photos?'))) return;
     const items = Array.from({ length: GALLERY_SLOTS }, (_, i) => ({
       url: this._galleryData?.[i] || document.getElementById(`gal-url-${i}`)?.value.trim() || '',
       caption: document.getElementById(`gal-cap-${i}`)?.value.trim() || ''
     }));
     try { localStorage.setItem('k500_gallery', JSON.stringify(items)); } catch {}
-    if (window.firebaseData?.writeSection) {
-      window.firebaseData.writeSection('gallery', items).catch(error => {
-        this._toast('❌ Gallery save failed: ' + (error?.message || 'Firebase unavailable'));
-      });
-    }
-    this._toast('✅ Gallery saved!');
-    this.audio?.playClick();
+    if (await this._write('save-gallery-btn', 'gallery', items)) this._saved('Gallery saved');
   }
 
   async _loadOpinions() {
@@ -244,8 +239,9 @@ export class AdminEngine {
           <p style="margin-top:4px">${esc(n.text)}</p></div>
           <button class="btn-outline-sm" type="button" data-slot="${esc(n.slot)}" data-id="${esc(n.id)}">Delete</button></div>`).join('');
       box.querySelectorAll('button[data-id]').forEach(btn => btn.addEventListener('click', async () => {
+        if (!(await this._confirm('Delete this opinion note?', 'Yes, delete'))) return;
         btn.disabled = true;
-        try { await window.firebaseOpinions.remove(btn.dataset.slot, btn.dataset.id); btn.closest('.officer-edit-item').remove(); this._toast('🗑️ Note deleted'); }
+        try { await window.firebaseOpinions.remove(btn.dataset.slot, btn.dataset.id); btn.closest('.officer-edit-item').remove(); this._saved('Note deleted'); }
         catch (e) { btn.disabled = false; this._toast('❌ Delete failed: ' + (e?.message || 'check the database rules')); }
       }));
     } catch (e) {
@@ -266,7 +262,8 @@ export class AdminEngine {
     document.getElementById('extras-contact').value = x.contact || '';
   }
 
-  _saveExtras() {
+  async _saveExtras() {
+    if (!(await this._confirm('Save the gift codes and links?'))) return;
     const val = id => document.getElementById(id)?.value.trim() || '';
     const extras = {
       codes: Array.from({ length: 6 }, (_, i) => ({ code: val(`code-${i}`), reward: val(`code-rw-${i}`) })).filter(c => c.code),
@@ -274,17 +271,13 @@ export class AdminEngine {
       contact: val('extras-contact')
     };
     try { localStorage.setItem('k500_extras', JSON.stringify(extras)); } catch {}
-    if (window.firebaseData?.writeSection) {
-      window.firebaseData.writeSection('extras', extras).catch(error => {
-        this._toast('❌ Save failed: ' + (error?.message || 'Firebase unavailable'));
-      });
-    }
+    const ok = await this._write('save-extras-btn', 'extras', extras);
     window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'extras' } }));
-    this._toast('✅ Codes & links saved!');
-    this.audio?.playClick();
+    if (ok) this._saved('Codes & links saved');
   }
 
-  _saveOfficers() {
+  async _saveOfficers() {
+    if (!(await this._confirm('Save the Council Officers?'))) return;
     const slots = Array.from({ length: 8 }, (_, i) => ({
       name: document.getElementById(`off-name-${i}`)?.value.trim() || '',
       role: document.getElementById(`off-role-${i}`)?.value.trim() || '',
@@ -293,17 +286,12 @@ export class AdminEngine {
       desc: document.getElementById(`off-desc-${i}`)?.value.trim() || ''
     }));
     localStorage.setItem('k500_officers', JSON.stringify(slots));
-    if (window.firebaseData?.writeSection) {
-      window.firebaseData.writeSection('councilOfficers', slots).catch(error => {
-        this._toast('❌ Council save failed: ' + (error?.message || 'Firebase unavailable'));
-      });
-    }
+    const ok = await this._write('save-officers-btn', 'councilOfficers', slots);
     if (window._currentPage === 'leadership') window.navigateSPA('leadership');
-    this._toast('✅ Council Officers updated!');
-    this.audio?.playClick();
+    if (ok) this._saved('Council Officers saved');
   }
 
-  _addPlayer() {
+  async _addPlayer() {
     const name = document.getElementById('new-player-name')?.value.trim();
     const rank = document.getElementById('new-player-rank')?.value || '';
     const power = parseInt(document.getElementById('new-player-power')?.value) || 35_000_000;
@@ -315,6 +303,7 @@ export class AdminEngine {
       this._toast('❌ Choose a rank (R1-R5)!');
       return;
     }
+    if (!(await this._confirm(`Add ${name} (${rank}) to the roster?`, 'Yes, add'))) return;
     this.roster.players.unshift({
       name,
       rank,
@@ -325,8 +314,7 @@ export class AdminEngine {
     this.roster.savePlayers();
     const cnt = document.getElementById('cms-player-count');
     if (cnt) cnt.textContent = this.roster.players.length;
-    this._toast(`✅ Warrior ${name} added!`);
-    this.audio?.playClick();
+    this._saved(`Warrior ${name} added`);
     if (window._currentPage === 'roster') window.navigateSPA('roster');
     ['new-player-name', 'new-player-rank', 'new-player-power'].forEach(id => {
       const el = document.getElementById(id);
@@ -356,7 +344,7 @@ export class AdminEngine {
       </div>`).join('');
   }
 
-  _saveActivityFeed() {
+  async _saveActivityFeed() {
     const editor = document.getElementById('activity-feed-editor');
     const raw = editor?.value || '';
     const items = (raw || '').split(/\n+/).map(line => line.trim()).filter(Boolean).map(line => {
@@ -367,18 +355,14 @@ export class AdminEngine {
       this._toast('❌ Add at least one feed entry.');
       return;
     }
+    if (!(await this._confirm(`Add ${items.length === 1 ? 'this entry' : `these ${items.length} entries`} to the Activity Feed?`, 'Yes, save'))) return;
     const merged = [...items, ...this._feedItems()].slice(0, 20);
     localStorage.setItem('k500_activity_feed', JSON.stringify(merged));
-    if (window.firebaseData?.writeSection) {
-      window.firebaseData.writeSection('activityFeed', merged).catch(error => {
-        this._toast('❌ Activity save failed: ' + (error?.message || 'Firebase unavailable'));
-      });
-    }
-    if (editor) editor.value = '';
+    const ok = await this._write('save-activity-btn', 'activityFeed', merged);
+    if (ok && editor) editor.value = '';
     this._loadActivityFeed();
     window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'activityFeed' } }));
-    this._toast('✅ Activity entry added!');
-    this.audio?.playClick();
+    if (ok) this._saved('Activity Feed saved');
   }
 
   _feedItems() {
@@ -386,31 +370,25 @@ export class AdminEngine {
     return [...asList(fromFirebase ?? readLocal('k500_activity_feed', []))];
   }
 
-  _deleteActivityItem(idx) {
+  async _deleteActivityItem(idx) {
+    if (!(await this._confirm('Remove this Activity Feed entry?', 'Yes, remove'))) return;
     const items = this._feedItems();
     items.splice(idx, 1);
     localStorage.setItem('k500_activity_feed', JSON.stringify(items));
-    if (window.firebaseData?.writeSection) {
-      window.firebaseData.writeSection('activityFeed', items).catch(() => {});
-    }
+    const ok = await this._write(null, 'activityFeed', items);
     this._loadActivityFeed();
     window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'activityFeed' } }));
-    this._toast('✅ Entry removed!');
-    this.audio?.playClick();
+    if (ok) this._saved('Entry removed');
   }
 
-  _clearActivityFeed() {
-    if (confirm('🔥 Clear ALL activity feed entries?')) {
-      const empty = [];
-      localStorage.setItem('k500_activity_feed', JSON.stringify(empty));
-      if (window.firebaseData?.writeSection) {
-        window.firebaseData.writeSection('activityFeed', empty).catch(() => {});
-      }
-      this._loadActivityFeed();
+  async _clearActivityFeed() {
+    if (!(await this._confirm('Clear ALL Activity Feed entries? This cannot be undone.', 'Yes, clear all'))) return;
+    const empty = [];
+    localStorage.setItem('k500_activity_feed', JSON.stringify(empty));
+    const ok = await this._write('clear-feed-btn', 'activityFeed', empty);
+    this._loadActivityFeed();
     window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'activityFeed' } }));
-      this._toast('✅ Feed cleared!');
-      this.audio?.playClick();
-    }
+    if (ok) this._saved('Feed cleared');
   }
 
   async _loadDuty() {
@@ -462,9 +440,77 @@ export class AdminEngine {
     this.audio?.playClick();
   }
 
-  _toast(msg) {
+  /** Styled "Are you sure?" box. Resolves true when the admin confirms. */
+  _confirm(message, okLabel = 'Yes, save') {
+    return new Promise(resolve => {
+      const box = document.createElement('div');
+      box.className = 'k-confirm';
+      box.setAttribute('role', 'alertdialog');
+      box.setAttribute('aria-modal', 'true');
+      box.innerHTML = `<div class="k-confirm-card wood-panel">
+          <h3>Are you sure?</h3>
+          <p>${esc(message)}</p>
+          <div class="k-confirm-actions">
+            <button type="button" class="btn-outline-sm" data-k="no">Cancel</button>
+            <button type="button" class="btn-gold-sm" data-k="yes">${esc(okLabel)}</button>
+          </div>
+        </div>`;
+      const done = answer => {
+        document.removeEventListener('keydown', onKey, true);
+        box.remove();
+        resolve(answer);
+      };
+      const onKey = e => {
+        if (e.key === 'Escape') { e.stopPropagation(); done(false); }
+      };
+      box.addEventListener('click', e => {
+        const k = e.target.closest('[data-k]')?.dataset.k;
+        if (k) { this.audio?.playClick(); done(k === 'yes'); }
+        else if (e.target === box) done(false);
+      });
+      document.addEventListener('keydown', onKey, true);
+      document.body.appendChild(box);
+      box.querySelector('[data-k="yes"]').focus();
+    });
+  }
+
+  /** Writes a section to the database. Shows "Saving…" on the button and returns false (with an error message) if it fails. */
+  async _write(btnId, section, value) {
+    if (!window.firebaseData?.writeSection) return true;
+    const btn = btnId ? document.getElementById(btnId) : null;
+    const label = btn?.textContent;
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+    try {
+      await window.firebaseData.writeSection(section, value);
+      return true;
+    } catch (error) {
+      this._toast('❌ Save failed: ' + (error?.message || 'Firebase unavailable'), true);
+      return false;
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = label; }
+    }
+  }
+
+  /** Big gold checkmark with "Changes saved", shown for a moment after a save goes through. */
+  _saved(detail) {
+    document.querySelector('.k-saved')?.remove();
+    const el = document.createElement('div');
+    el.className = 'k-saved';
+    el.setAttribute('role', 'status');
+    el.innerHTML = `<div class="k-saved-card wood-panel">
+        <svg class="k-saved-check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27l7 7 15-16"/></svg>
+        <strong>Changes saved</strong>
+        <span>${esc(detail)}</span>
+      </div>`;
+    el.addEventListener('click', () => el.remove());
+    document.body.appendChild(el);
+    this.audio?.playClick();
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, 1800);
+  }
+
+  _toast(msg, isError = msg.startsWith('❌')) {
     const t = document.createElement('div');
-    t.style.cssText = 'position:fixed;bottom:80px;right:24px;background:rgba(34,197,94,0.15);border:1px solid #22c55e;color:#4ade80;padding:12px 20px;border-radius:8px;font-size:0.9rem;z-index:99';
+    t.style.cssText = (isError ? 'background:rgba(60,12,8,0.95);border:1px solid #ff9a8a;color:#ffb4a6;' : 'background:rgba(10,40,20,0.95);border:1px solid #22c55e;color:#4ade80;') + 'position:fixed;bottom:80px;right:24px;padding:12px 20px;border-radius:8px;font-size:0.9rem;z-index:1200';
     t.textContent = msg;
     document.body.appendChild(t);
     setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity 0.3s'; setTimeout(() => t.remove(), 300); }, 3000);
