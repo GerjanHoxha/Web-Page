@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Kingdom 500 · Viking Rise",
+  "short_name": "Kingdom 500",
+  "description": "Kingdom 500 Viking Rise hub: Valhalla guide, council, stats, news and tools.",
+  "start_url": "/?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#120d0a",
+  "theme_color": "#2e1f14",
+  "lang": "en",
+  "categories": ["games", "social"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -15,6 +15,7 @@ import { scheduleDesignOffer, updateFooterOffer } from './design-offer.js';
 import { renderOpinions, initOpinions } from './opinions.js';
 import { renderToolCard, initToolCard } from './tool-card.js';
 import { renderValhalla, initValhalla } from './valhalla/valhalla.js';
+import { initInstallApp } from './install-app.js';
 import { renderFeatures, renderExtrasShells, fillExtras, renderCommunityLinks } from './extras.js';
 
 const PLAYER_STORAGE_KEY = 'k500_players';
@@ -44,6 +45,7 @@ window.addEventListener('firebase-data-updated', (event) => {
 });
 
 document.addEventListener('DOMContentLoaded', () => {
+  initInstallApp();
   initSiteFx();
   renderCommunityLinks();
   audioEngine = new AudioEngine();
