@@ -1,6 +1,7 @@
 import { guides, guideGroups } from './guides.js';
 import './valhalla.css';
 import { viewTroops, troopClick, troopInput } from './troops.js';
+import { viewPlan, planClick, planInput } from './plan.js';
 
 // Valhalla Guide page: a hub with four sections (Troops, Building, Research, Guides),
 // laid out like valhallaguide.com: side menu, paper sheet in the middle, quick switch.
@@ -15,8 +16,6 @@ const SECTIONS = [
   { id: 'guides', rune: 'ᚱ', title: 'Guides', text: 'How the game works' }
 ];
 
-const TIERS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
-const TROOPS = ['Infantry', 'Pikemen', 'Archer', 'Porter'];
 
 const split = s => s.split('; ').map(x => { const [n, m] = x.split('|'); return { n, m: +m }; });
 const BUILDINGS = {
@@ -31,35 +30,20 @@ const RESEARCH = {
   'Dragon Crystal Military': split('Training Capacity I|10; Watchtower Attack I|10; Watchtower Defense I|10; Watchtower Health I|10; Watchtower Protection I|10; Axeman Damage I|10; Pikeman Damage I|10; Archer Damage I|10; Porter Damage I|10; Rapid Rally I|10; Resource Battle Attack I|10; Resource Battle Defense I|10; Resource Battle Health I|10; Field Damage Reduction I|10; Rally Nemesis I|10; Rally Damage Boost I|10; Axeman Resistance I|10; Pikeman Resistance I|10; Archer Resistance I|10; Porter Resistance I|10; War Resolution I|10; Rally Attack I|10; Rally Defense I|10; Rally Health I|10; Rally Damage Reduction I|10; T8 Divine Warrior|1; T8 Divine Pikeman|1; T8 Divine Bowman|1; T8 Divine Raider|1; Training Capacity II|15; Garrison Attack I|15; Garrison Defense I|15; Garrison Health I|15; Watchtower Protection II|15; Axeman Nemesis I|15; Pikeman Nemesis I|15; Archer Nemesis I|15; Porter Nemesis I|15; Rapid Rally II|15; Watchtower Attack II|15; Watchtower Defense II|15; Watchtower Health II|15; Field Damage Reduction II|15; Axeman Damage II|15; Pikeman Damage II|15; Archer Damage II|15; Porter Damage II|15; War Resolution II|15; Rally Nemesis II|15; Rally Damage Boost II|15; Rally Damage Reduction II|15; Resource Battle Attack II|15; Resource Battle Defense II|15; Resource Battle Health II|15; Training Capacity III|15; T9 Valhalla Berserker|1; T9 Valhalla Spear Guard|1; T9 Valhalla Archer|1; T9 Valhalla Pillager|1; Watchtower Protection III|20; Rally Attack II|20; Rally Defense II|20; Rally Health II|20; Rapid Rally III|20; Axeman Resistance II|20; Pikeman Resistance II|20; Archer Resistance II|20; Porter Resistance II|20; Field Damage Reduction III|20; Garrison Attack II|20; Garrison Defense II|20; Garrison Health II|20; War Resolution III|20; Rally Nemesis III|20; Rally Damage Boost III|20; Axeman Nemesis II|20; Pikeman Nemesis II|20; Archer Nemesis II|20; Porter Nemesis II|20; Rally Damage Reduction III|20; T10 Valiant Divine Guard|1; T10 Arbiter Divine Guard|1; T10 Executioner Divine Guard|1; T10 Brutal Divine Guard|1')
 };
 
-const SPEEDUPS = [['1m', 60], ['5m', 300], ['10m', 600], ['15m', 900], ['30m', 1800], ['1h', 3600], ['3h', 10800], ['8h', 28800], ['15h', 54000], ['24h', 86400]];
 const CALC = {
-  troops: { modes: [['train', 'Train Troops', 'Training'], ['heal', 'Heal Troops', 'Healing'], ['promote', 'Promote Troops', 'Training']] },
-  building: { groups: BUILDINGS, buff: 'Construction' },
-  research: { groups: RESEARCH, buff: 'Research' }
+  troops: { modes: [['train', 'Train Troops'], ['heal', 'Heal Troops'], ['promote', 'Promote Troops']] },
+  building: { groups: BUILDINGS },
+  research: { groups: RESEARCH }
 };
 
 // ---------- state (kept in this browser) ----------
 const KEY = 'k500_vg_state';
-const blankSheet = () => ({ rows: [], buff: '', extra: '', spec: {}, gen: {} });
 let S = load();
 function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.sheets) return s; } catch {}
   return { view: 'home', mode: 'train', group: { building: 'City Building', research: 'Basic Internal Affairs' }, guide: 'beginner', open: 'basic', sheets: {} };
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
-const sheetKey = () => S.view === 'troops' ? 'troops:' + S.mode : S.view;
-const sheet = () => (S.sheets[sheetKey()] ||= blankSheet());
-
-// ---------- time helpers ----------
-const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) && n > 0 ? n : 0; };
-const secsOf = r => num(r.d) * 86400 + num(r.h) * 3600 + num(r.m) * 60 + num(r.s);
-function fmt(sec) {
-  sec = Math.max(0, Math.round(sec));
-  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
-  const hms = [h, m, s].map(x => String(x).padStart(2, '0')).join(':');
-  return d ? `${d}d ${hms}` : hms;
-}
-const big = n => Math.round(n).toLocaleString('en-US');
 
 // ---------- shell ----------
 export function renderValhalla(backBtn) {
@@ -81,8 +65,7 @@ function draw() {
   if (!app) return;
   const sec = SECTIONS.find(s => s.id === S.view);
   app.innerHTML = `<header class="vg-top"><span class="vg-brush">${sec ? sec.title : 'Valhalla Guide'}</span>${S.view === 'home' ? '' : '<button type="button" class="vg-pill" data-go="home">Hub</button>'}</header>
-    ${S.view === 'home' ? viewHome() : `<div class="vg-body"><aside class="vg-side">${side()}${quick()}</aside><div class="vg-main">${S.view === 'guides' ? viewGuide() : S.view === 'troops' ? viewTroops(S, save) : viewCalc()}</div></div>`}`;
-  if (S.view === 'building' || S.view === 'research') recalc();
+    ${S.view === 'home' ? viewHome() : `<div class="vg-body"><aside class="vg-side">${side()}${quick()}</aside><div class="vg-main">${S.view === 'guides' ? viewGuide() : S.view === 'troops' ? viewTroops(S, save) : viewPlan(S, CALC[S.view].groups)}</div></div>`}`;
 }
 
 function viewHome() {
@@ -120,98 +103,24 @@ function viewGuide() {
     <aside class="vg-toc"><div class="vg-toc-l">In this guide</div>${heads.map(h => `<button type="button" data-toc="${h.i}">${esc(h.label)}</button>`).join('')}</aside></div></div>`;
 }
 
-// ---------- calculators ----------
-function viewCalc() {
-  const sh = sheet();
-  const isT = S.view === 'troops';
-  const mode = isT ? CALC.troops.modes.find(m => m[0] === S.mode) : null;
-  const buffName = isT ? mode[2] : CALC[S.view].buff;
-  const items = isT ? null : CALC[S.view].groups[S.group[S.view]];
-  const head = isT
-    ? `<tr><th>Tier</th><th>Troop</th><th>Number of troops</th><th>Time for 1 troop</th><th></th></tr>`
-    : `<tr><th>${S.view === 'building' ? 'Building' : 'Research'}</th><th>Level</th><th>Time shown in game</th><th></th></tr>`;
-  const t = (r, i) => `<span class="vg-time">${['d', 'h', 'm', 's'].map(k => `<label><input inputmode="numeric" data-row="${i}" data-k="${k}" value="${esc(r[k] || '')}" aria-label="${k}"><i>${k}</i></label>`).join('')}</span>`;
-  const rows = sh.rows.map((r, i) => isT
-    ? `<tr><td data-l="Tier"><select data-row="${i}" data-k="tier">${TIERS.map((x, j) => `<option value="${j + 1}"${+r.tier === j + 1 ? ' selected' : ''}>T${j + 1} · ${x}</option>`).join('')}</select></td>
-       <td data-l="Troop"><select data-row="${i}" data-k="type">${TROOPS.map(x => `<option${r.type === x ? ' selected' : ''}>${x}</option>`).join('')}</select></td>
-       <td data-l="Troops"><input inputmode="numeric" data-row="${i}" data-k="count" value="${esc(r.count || '')}" placeholder="0"></td><td data-l="1 troop">${t(r, i)}</td>
-       <td><button type="button" class="vg-x" data-del="${i}" aria-label="Remove line">×</button></td></tr>`
-    : `<tr><td data-l="${S.view === 'building' ? 'Building' : 'Research'}"><select data-row="${i}" data-k="name">${items.map(x => `<option${r.name === x.n ? ' selected' : ''}>${esc(x.n)}</option>`).join('')}</select></td>
-       <td data-l="Level"><input class="vg-lv" inputmode="numeric" data-row="${i}" data-k="lv" value="${esc(r.lv || '')}" placeholder="${(items.find(x => x.n === r.name) || items[0]).m > 1 ? '1–' + (items.find(x => x.n === r.name) || items[0]).m : '1'}"></td><td data-l="Time">${t(r, i)}</td>
-       <td><button type="button" class="vg-x" data-del="${i}" aria-label="Remove line">×</button></td></tr>`).join('');
-  const spd = (box, title) => `<div class="vg-spd"><h4>${title}</h4><div class="vg-spd-grid">${SPEEDUPS.map(([k]) => `<label><span>${k}</span><input inputmode="numeric" data-sp="${box}" data-k="${k}" value="${esc(sh[box][k] || '')}" placeholder="0"></label>`).join('')}</div></div>`;
-  return `<div class="vg-paper vg-sheet">
-    <div class="vg-sheet-head"><h3>${isT ? esc(mode[1]) : esc(S.group[S.view])}</h3><div class="vg-acts"><button type="button" class="vg-pill" data-add="1">+ Add line</button><button type="button" class="vg-pill" data-print="1">Print</button><button type="button" class="vg-pill red" data-reset="1">Reset</button></div></div>
-    <p class="vg-hint">${isT ? 'Add a line for each tier you plan to ' + (S.mode === 'heal' ? 'heal' : S.mode === 'promote' ? 'promote' : 'train') + '. Type the time the game shows for one troop.' : 'Add a line for each upgrade. Type the time the game shows on the upgrade screen.'}</p>
-    <div class="vg-scroll"><table class="vg-table"><thead>${head}</thead><tbody>${rows || `<tr><td colspan="${isT ? 5 : 4}" class="vg-empty">No lines yet. Press “+ Add line”.</td></tr>`}</tbody></table></div>
-    <div class="vg-buffs"><label>${buffName} speed now (%)<input inputmode="decimal" data-buff="buff" value="${esc(sh.buff)}" placeholder="0"></label>
-      <label>Extra buff coming (%)<input inputmode="decimal" data-buff="extra" value="${esc(sh.extra)}" placeholder="0"></label>
-      <p class="vg-hint">The game time already counts your speed now. Add an extra buff (an event, a Kingdom Fortress stage, Worshipping Tyr) to see the new time.</p></div>
-    <div class="vg-spds">${spd('spec', buffName + ' speedups')}${spd('gen', 'General speedups')}</div>
-    <div class="vg-total" id="vg-total"></div></div>`;
-}
-
-function recalc() {
-  const box = document.getElementById('vg-total');
-  if (!box) return;
-  const sh = sheet();
-  const isT = S.view === 'troops';
-  let base = 0, troops = 0;
-  for (const r of sh.rows) {
-    const t = secsOf(r);
-    if (isT) { const c = num(r.count); base += t * c; troops += c; } else base += t;
-  }
-  const buff = num(sh.buff), extra = num(sh.extra);
-  const actual = extra ? base * (100 + buff) / (100 + buff + extra) : base;
-  const sum = o => SPEEDUPS.reduce((a, [k, s]) => a + num(o[k]) * s, 0);
-  const spec = sum(sh.spec), gen = sum(sh.gen);
-  const useSpec = Math.min(spec, actual), useGen = Math.min(gen, actual - useSpec);
-  const left = actual - useSpec - useGen;
-  box.innerHTML = `<dl class="vg-ledger">
-    ${isT ? `<div><dt>Troops</dt><dd>${big(troops)}</dd></div>` : `<div><dt>Lines</dt><dd>${sh.rows.length}</dd></div>`}
-    <div><dt>Time in game</dt><dd>${fmt(base)}</dd></div>
-    ${extra ? `<div><dt>With +${extra}% extra</dt><dd>${fmt(actual)}</dd></div><div><dt>Time saved</dt><dd>${fmt(base - actual)}</dd></div>` : ''}
-    <div><dt>${isT ? CALC.troops.modes.find(m => m[0] === S.mode)[2] : CALC[S.view].buff} speedups used</dt><dd>${fmt(useSpec)}</dd></div>
-    <div><dt>General speedups used</dt><dd>${fmt(useGen)}</dd></div>
-    <div class="vg-final ${actual === 0 ? '' : left > 0 ? 'short' : 'ok'}"><dt>Actual Time</dt><dd>${fmt(left)}</dd></div>
-    ${left <= 0 && actual > 0 ? `<div><dt>Speedups left over</dt><dd>${fmt(spec + gen - actual)}</dd></div>` : ''}</dl>
-    <p class="vg-hint">${actual === 0 ? (sh.rows.length ? 'Fill in the time to see the total.' : 'Add a line to start.') : left > 0 ? 'Your speedups are not enough. Actual Time is what still runs on the clock.' : 'Your speedups cover it. The type speedups are spent first, then general ones.'}</p>`;
-}
-
 // ---------- events ----------
 function onClick(e) {
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
   if (S.view === 'troops' && troopClick(d, S, save, draw)) return;
+  if ((S.view === 'building' || S.view === 'research') && planClick(d, S, save, draw)) return;
   if (d.go) { S.view = d.go; save(); draw(); document.getElementById('vg-app').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (d.mode) { S.mode = d.mode; save(); draw(); return; }
-  if (d.group) { S.group[S.view] = d.group; S.sheets[S.view] = blankSheet(); save(); draw(); return; }
+  if (d.group) { S.group[S.view] = d.group; if (S.plan?.[S.view]) S.plan[S.view].sel = null; save(); draw(); return; }
   if (d.plate) { S.open = S.open === d.plate ? '' : d.plate; save(); draw(); return; }
   if (d.guide) { S.guide = d.guide; save(); draw(); document.querySelector('.vg-doc')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (d.toc) { document.getElementById('vg-h-' + d.toc)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
-  if (d.add) {
-    const sh = sheet();
-    const last = sh.rows[sh.rows.length - 1];
-    if (S.view === 'troops') sh.rows.push({ tier: last ? Math.min(10, +last.tier + 1) : 4, type: last?.type || 'Infantry' });
-    else sh.rows.push({ name: CALC[S.view].groups[S.group[S.view]][0].n });
-    save(); draw(); return;
-  }
-  if (d.del) { sheet().rows.splice(+d.del, 1); save(); draw(); return; }
-  if (d.reset) { S.sheets[sheetKey()] = blankSheet(); save(); draw(); return; }
-  if (d.print) { window.print(); }
 }
 
 function onInput(e) {
   const el = e.target;
   const d = el.dataset;
   if (S.view === 'troops') { troopInput(el, e, S, save, draw); return; }
-  if (!('row' in d || 'sp' in d || 'buff' in d)) return;
-  if (!el.isConnected) return;
-  const sh = sheet();
-  if ('row' in d) { if (!sh.rows[+d.row]) return; sh.rows[+d.row][d.k] = el.value; if (d.k === 'name' && e.type === 'change') { save(); draw(); return; } }
-  else if ('sp' in d) sh[d.sp][d.k] = el.value;
-  else sh[d.buff] = el.value;
-  save();
-  recalc();
+  if (S.view === 'building' || S.view === 'research') planInput(el, e, S, save, CALC[S.view].groups);
 }
