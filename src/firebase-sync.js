@@ -6,6 +6,47 @@ const SDK = 'https://www.gstatic.com/firebasejs/11.10.0';
 let db = null;
 let fb = null;
 
+// Firebase App Check: proves requests come from this site (reCAPTCHA Enterprise / Fraud Defense), so bots can't flood the
+// chat, notes or applications once App Check is enforced in the Firebase console.
+// reCAPTCHA is loaded first: if it is blocked (ad blockers, some networks), App Check is skipped,
+// because Firebase would otherwise wait for it forever and the chat and logins would hang.
+function loadRecaptcha(key) {
+  return new Promise((resolve, reject) => {
+    if (window.grecaptcha?.enterprise?.execute) { resolve(); return; }
+    const s = document.createElement('script');
+    s.src = `https://www.google.com/recaptcha/enterprise.js?render=${encodeURIComponent(key)}`;
+    s.async = true;
+    s.onload = () => (window.grecaptcha?.enterprise ? resolve() : reject(new Error('reCAPTCHA did not start')));
+    s.onerror = () => reject(new Error('reCAPTCHA is blocked'));
+    setTimeout(() => reject(new Error('reCAPTCHA took too long')), 8000);
+    document.head.appendChild(s);
+  });
+}
+
+const appCheckReady = (async () => {
+  const key = firebaseConfig.recaptchaSiteKey;
+  if (!key) return null;
+  try {
+    // On a local dev server, print a debug token instead; add it under App Check → Apps → Manage debug tokens.
+    if (['localhost', '127.0.0.1'].includes(location.hostname)) self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    else await loadRecaptcha(key);
+    return await import(/* @vite-ignore */ `${SDK}/firebase-app-check.js`);
+  } catch (error) {
+    console.warn('[Kingdom 500 Firebase] App Check is off for this visit:', error?.message || error);
+    return null;
+  }
+})();
+
+async function startAppCheck(app) {
+  const ac = await appCheckReady;
+  if (!ac) return;
+  try {
+    ac.initializeAppCheck(app, { provider: new ac.ReCaptchaEnterpriseProvider(firebaseConfig.recaptchaSiteKey), isTokenAutoRefreshEnabled: true });
+  } catch (error) {
+    console.warn('[Kingdom 500 Firebase] App Check could not start.', error);
+  }
+}
+
 const sdkReady = (async () => {
   try {
     const [appMod, authMod, dbMod] = await Promise.all([
@@ -14,6 +55,7 @@ const sdkReady = (async () => {
       import(/* @vite-ignore */ `${SDK}/firebase-database.js`)
     ]);
     const app = appMod.initializeApp(firebaseConfig);
+    await startAppCheck(app);
     fb = { ...authMod, ...dbMod, auth: authMod.getAuth(app) };
     db = dbMod.getDatabase(app);
     return true;

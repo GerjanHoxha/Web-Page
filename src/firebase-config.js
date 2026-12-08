@@ -8,5 +8,8 @@ export const firebaseConfig = {
   storageBucket: "vikingrise500.firebasestorage.app",
   messagingSenderId: "89505150941",
   appId: "1:89505150941:web:7c95c15726208279ea6834",
-  measurementId: "G-HSKBQV43G1"
+  measurementId: "G-HSKBQV43G1",
+  // reCAPTCHA Enterprise (Google Cloud Fraud Defense) key ID for Firebase App Check. Key IDs are
+  // public by design.
+  recaptchaSiteKey: "6Lf9mUIuAAAAAK7bmt9DSakLLMtTU6p_pBKO80H4"
 };
