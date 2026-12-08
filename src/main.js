@@ -14,7 +14,7 @@ import { renderWhySaga, initWhySaga } from './why-saga.js';
 import { scheduleDesignOffer, updateFooterOffer } from './design-offer.js';
 import { renderOpinions, initOpinions } from './opinions.js';
 import { renderToolCard, initToolCard } from './tool-card.js';
-import { renderValhalla, initValhalla } from './valhalla/valhalla.js';
+import { renderValhalla, initValhalla, setValhallaView } from './valhalla/valhalla.js';
 import { initInstallApp } from './install-app.js';
 import { renderFeatures, renderExtrasShells, fillExtras, renderCommunityLinks } from './extras.js';
 
@@ -60,6 +60,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   setupFoldingNav();
+  setupNavPlayer();
   setupLiveChat();
   const onUrlChange = () => {
     const page = pageFromHash();
@@ -84,6 +85,25 @@ function pageFromHash() {
  * Tapping the bar brings the full menu back; it folds again on the next scroll down,
  * and opens by itself near the top of the page.
  */
+/** Shows the signed-in Valhalla Guide player's name in the top bar; tapping it opens My Speedups. */
+function setupNavPlayer() {
+  const btn = document.getElementById('nav-player');
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    setValhallaView('speedups');
+    if (currentPage !== 'valhalla') navigate('valhalla');
+    else window.scrollTo(0, 0);
+  });
+  const show = player => {
+    btn.hidden = !player;
+    btn.textContent = player ? `👤 ${player.name}` : '';
+    btn.title = player ? `Signed in as ${player.name}. Open My Speedups` : '';
+  };
+  const start = () => window.firebasePlayer?.watch(show);
+  if (window.firebasePlayer) start();
+  else window.addEventListener('load', start, { once: true });
+}
+
 function setupFoldingNav() {
   const nav = document.querySelector('.nav');
   if (!nav) return;

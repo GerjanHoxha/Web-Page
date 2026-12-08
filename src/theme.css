@@ -690,3 +690,8 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 .k-install-steps { text-align: left; margin: 0 0 18px 1.2em; color: var(--parchment); display: grid; gap: 8px; }
 .k-install-steps strong { color: var(--gold-light); }
 .k-share-ico { display: inline-flex; align-items: center; justify-content: center; width: 1.5em; height: 1.5em; border: 1px solid var(--gold); border-radius: 4px; font-size: .8em; color: var(--gold); }
+
+/* Signed-in Valhalla Guide player in the top bar */
+.nav-player { display: inline-block; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 24px; text-transform: none; letter-spacing: .04em; }
+.nav-player[hidden] { display: none; }
+@media (max-width: 760px) { .nav-player { max-width: 140px; } }
