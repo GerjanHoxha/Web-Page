@@ -11,5 +11,5 @@ export const firebaseConfig = {
   measurementId: "G-HSKBQV43G1",
   // reCAPTCHA Enterprise (Google Cloud Fraud Defense) key ID for Firebase App Check. Key IDs are
   // public by design.
-  recaptchaSiteKey: "6Lcl1kIuAAAAAABIuIgNdE8GsU8gVsgdxCRwbDuE"
+  recaptchaSiteKey: "6Lf9mUIuAAAAAK7bmt9DSakLLMtTU6p_pBKO80H4"
 };
