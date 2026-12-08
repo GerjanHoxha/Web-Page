@@ -63,6 +63,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupFoldingNav();
   setupNavPlayer();
   setupLiveChat();
+  setupChatPlayer();
   const onUrlChange = () => {
     const page = pageFromHash();
     if (page !== currentPage) navigate(page, { replace: true });
@@ -547,13 +548,40 @@ function setupLiveChat() {
   });
 }
 
+// A player signed in to the Valhalla Guide chats under their account name (the chat allows 16
+// characters, so longer names are shortened). Everyone else types the name they want.
+let chatPlayer = null;
+function chatPlayerNick() { return chatPlayer ? String(chatPlayer.name || '').trim().slice(0, 16) : ''; }
+function applyChatNick() {
+  const nickInput = document.getElementById('chat-nick');
+  if (!nickInput) return;
+  const nick = chatPlayerNick();
+  if (nick) {
+    nickInput.value = nick;
+    nickInput.readOnly = true;
+    nickInput.classList.add('chat-nick-locked');
+    nickInput.title = `Signed in as ${chatPlayer.name}`;
+  } else {
+    if (nickInput.readOnly) nickInput.value = savedChatNick;
+    nickInput.readOnly = false;
+    nickInput.classList.remove('chat-nick-locked');
+    nickInput.title = '';
+  }
+}
+function setupChatPlayer() {
+  const start = () => window.firebasePlayer?.watch(player => { chatPlayer = player; applyChatNick(); });
+  if (window.firebasePlayer) start();
+  else window.addEventListener('load', start, { once: true });
+}
+
 function initChat() {
   const nickInput = document.getElementById('chat-nick');
   if (nickInput && savedChatNick) nickInput.value = savedChatNick;
+  applyChatNick();
   renderChatMessages();
   document.getElementById('chat-form')?.addEventListener('submit', async e => {
     e.preventDefault();
-    const nick = document.getElementById('chat-nick')?.value.trim();
+    const nick = chatPlayerNick() || document.getElementById('chat-nick')?.value.trim();
     const textInput = document.getElementById('chat-text');
     const text = textInput?.value.trim();
     const status = document.getElementById('chat-status');
@@ -561,8 +589,10 @@ function initChat() {
     if (!nick) { say('Enter your warrior name first.'); nickInput?.focus(); return; }
     if (!text) { textInput?.focus(); return; }
     say('');
-    savedChatNick = nick;
-    try { localStorage.setItem('k500_chat_nick', nick); } catch {}
+    if (!chatPlayerNick()) {
+      savedChatNick = nick;
+      try { localStorage.setItem('k500_chat_nick', nick); } catch {}
+    }
     textInput.value = '';
     if (chatOnline) {
       try { await window.firebaseChat.send({ nick, text }); return; }

@@ -737,3 +737,4 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
   .kp-entry { flex-wrap: wrap; justify-content: center; text-align: center; padding: 18px; }
   .kp-entry-text { flex-basis: 100%; }
 }
+.chat-nick-locked { color: var(--gold-light); border-color: var(--gold-deep); cursor: default; }
