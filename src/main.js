@@ -54,6 +54,18 @@ document.addEventListener('DOMContentLoaded', () => {
   window.adminEngine = adminEngine;
 
   document.getElementById('logo-home')?.addEventListener('click', () => navigate('home'));
+  // Buttons that open a page carry data-nav="<page>" (no inline onclick, so the CSP can forbid inline scripts).
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-nav]');
+    if (b) navigate(b.dataset.nav);
+  });
+  // Images that fail to load: data-fallback="remove" drops them, "no-photo" also marks the frame.
+  document.addEventListener('error', e => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || !img.dataset.fallback) return;
+    if (img.dataset.fallback === 'no-photo') img.parentNode?.classList.add('no-photo');
+    img.remove();
+  }, true);
   document.querySelectorAll('.nav-link').forEach(a => {
     a.addEventListener('click', e => { e.preventDefault(); navigate(a.dataset.page); });
   });
@@ -193,7 +205,7 @@ function safeImg(url) {
   return typeof url === 'string' && /^(https:\/\/|data:image\/|\/council\/viking-\d+\.svg$)/.test(url.trim()) ? esc(url.trim()) : '';
 }
 
-function backBtn() { return `<button class="back-link" type="button" onclick="window.navigateSPA('home')">← Back to Kingdom Hub</button>`; }
+function backBtn() { return `<button class="back-link" type="button" data-nav="home">← Back to Kingdom Hub</button>`; }
 window.navigateSPA = navigate;
 
 function formatNumber(val) {
@@ -255,8 +267,8 @@ function renderHome() {
       <p class="hero-motto">ONE FAMILY · ONE KINGDOM · ONE GOAL</p>
       <p class="hero-desc">Your next chapter begins in Kingdom 500. Nobody fights alone.</p>
       <div class="hero-btn-group">
-        <button class="btn-primary-lg" type="button" onclick="navigateSPA('apply')">Join the Raid</button>
-        <button class="btn-secondary-lg" type="button" onclick="navigateSPA('why')">Why 500</button>
+        <button class="btn-primary-lg" type="button" data-nav="apply">Join the Raid</button>
+        <button class="btn-secondary-lg" type="button" data-nav="why">Why 500</button>
       </div>
     </div>
     <div class="shield-wall" aria-hidden="true">${shieldWall()}</div>
@@ -268,10 +280,10 @@ function renderHome() {
     <section class="section portal-section">
       <div class="section-header"><h2>The Great Halls</h2></div>
       <div class="portal-grid">
-        <button class="portal-card" type="button" onclick="navigateSPA('stats')"><span class="portal-icon" aria-hidden="true">ᛏ</span><h3>Hall of Might</h3><p>Kingdom might, the current KvK and our KvK victories.</p><span class="portal-btn">Enter</span></button>
-        <button class="portal-card" type="button" onclick="navigateSPA('leadership')"><span class="portal-icon" aria-hidden="true">ᛟ</span><h3>The Jarl Council</h3><p>The council and war captains who lead Kingdom 500.</p><span class="portal-btn">Enter</span></button>
-        <button class="portal-card" type="button" onclick="navigateSPA('roster')"><span class="portal-icon" aria-hidden="true">ᛉ</span><h3>Warrior Saga</h3><p>Every warrior of 500 with their photo, rank and a word for the kingdom.</p><span class="portal-btn">Enter</span></button>
-        <button class="portal-card" type="button" onclick="navigateSPA('apply')"><span class="portal-icon" aria-hidden="true">ᚱ</span><h3>Join the Raid</h3><p>Register your warrior and sail with the next migration.</p><span class="portal-btn">Apply</span></button>
+        <button class="portal-card" type="button" data-nav="stats"><span class="portal-icon" aria-hidden="true">ᛏ</span><h3>Hall of Might</h3><p>Kingdom might, the current KvK and our KvK victories.</p><span class="portal-btn">Enter</span></button>
+        <button class="portal-card" type="button" data-nav="leadership"><span class="portal-icon" aria-hidden="true">ᛟ</span><h3>The Jarl Council</h3><p>The council and war captains who lead Kingdom 500.</p><span class="portal-btn">Enter</span></button>
+        <button class="portal-card" type="button" data-nav="roster"><span class="portal-icon" aria-hidden="true">ᛉ</span><h3>Warrior Saga</h3><p>Every warrior of 500 with their photo, rank and a word for the kingdom.</p><span class="portal-btn">Enter</span></button>
+        <button class="portal-card" type="button" data-nav="apply"><span class="portal-icon" aria-hidden="true">ᚱ</span><h3>Join the Raid</h3><p>Register your warrior and sail with the next migration.</p><span class="portal-btn">Apply</span></button>
       </div>
     </section>
     <section class="section two-col-section" id="chat">
@@ -416,7 +428,7 @@ function renderLeadership() {
   const cards = slots.map((o, i) => {
     const photo = councilPhoto(o, i);
     const ally = esc(o.alliance || 'xHTx');
-    return `<div class="leader-card"><div class="leader-portrait">${photo ? `<img src="${photo}" alt="${esc(o.name || 'Council officer')}" class="officer-photo-img" loading="lazy" onerror="this.parentNode.classList.add('no-photo');this.remove()">` : ''}<div class="leader-avatar">${esc(o.avatar || '👑')}</div></div><div class="leader-role">${esc(o.role || 'Council Member')}</div><h3 class="leader-name">${esc(o.name || 'Open Slot')}</h3><span class="badge-tag badge-${ally.replace(/[^\w-]/g, '')}">${ally}</span><p class="card-text" style="margin-top:10px">${esc(o.desc || 'Council position pending update.')}</p></div>`;
+    return `<div class="leader-card"><div class="leader-portrait">${photo ? `<img src="${photo}" alt="${esc(o.name || 'Council officer')}" class="officer-photo-img" loading="lazy" data-fallback="no-photo">` : ''}<div class="leader-avatar">${esc(o.avatar || '👑')}</div></div><div class="leader-role">${esc(o.role || 'Council Member')}</div><h3 class="leader-name">${esc(o.name || 'Open Slot')}</h3><span class="badge-tag badge-${ally.replace(/[^\w-]/g, '')}">${ally}</span><p class="card-text" style="margin-top:10px">${esc(o.desc || 'Council position pending update.')}</p></div>`;
   }).join('');
   return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>KINGDOM COUNCIL & OFFICERS</h1><p class="section-subtitle">Meet the council members leading Kingdom 500.</p></div><section class="section"><div class="leadership-grid-8">${cards}</div></section>${renderOpinions(opinionLeaders)}</main>`;
 }

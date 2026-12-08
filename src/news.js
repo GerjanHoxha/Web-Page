@@ -20,7 +20,7 @@ function when(iso) {
 export function renderNews() {
   return `
   <section class="news-page">
-    <button class="back-link" onclick="window.navigateSPA('home')">← Back to Kingdom Hub</button>
+    <button class="back-link" data-nav="home">← Back to Kingdom Hub</button>
     <h1 class="news-title">Official Announcements</h1>
     <p class="news-sub">Latest news from the game, delivered straight from the official Discord.</p>
     <div id="news-list" class="news-list"><p class="news-empty">Loading news…</p></div>

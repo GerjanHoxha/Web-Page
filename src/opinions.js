@@ -17,7 +17,7 @@ export function renderOpinions(officers) {
     <div class="opinion-stage" id="opinion-stage">
       <div class="opinion-picks">
         ${officers.map((o, i) => `<button type="button" class="opinion-pick" data-slot="${i}" aria-label="Opinions about ${esc(o.name)}">
-          <span class="opinion-face">${o.photo ? `<img src="${o.photo}" alt="" loading="lazy" onerror="this.remove()">` : ''}<span class="opinion-initial" aria-hidden="true">${esc((o.name || '?').charAt(0))}</span></span>
+          <span class="opinion-face">${o.photo ? `<img src="${o.photo}" alt="" loading="lazy" data-fallback="remove">` : ''}<span class="opinion-initial" aria-hidden="true">${esc((o.name || '?').charAt(0))}</span></span>
           <span class="opinion-name">${esc(o.name)}</span><span class="opinion-role">${esc(o.role)}</span>
         </button>`).join('')}
       </div>

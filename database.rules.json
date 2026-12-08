@@ -66,7 +66,7 @@
       ".read": true,
       "$uid": {
         ".write": "auth != null && (auth.uid === $uid || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
-        ".validate": "newData.hasChildren(['name', 'rank', 'power', 'ts']) && (auth.uid === 'REPLACE_WITH_ADMIN_UID' || newData.parent().parent().child('rosterJoinKeys').child($uid).val() === '500')",
+        ".validate": "newData.hasChildren(['name', 'rank', 'power', 'ts']) && (auth.uid === 'REPLACE_WITH_ADMIN_UID' || newData.parent().parent().child('rosterJoinKeys').child($uid).exists())",
         "name": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
         },
@@ -87,7 +87,7 @@
     "rosterJoinKeys": {
       "$uid": {
         ".write": "auth != null && (auth.uid === $uid || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
-        ".validate": "newData.val() === '500'"
+        ".validate": "newData.val() === 'REPLACE_WITH_KINGDOM_CODE'"
       }
     },
     "players": {
@@ -143,7 +143,7 @@
       ".read": true,
       "$uid": {
         ".write": "auth != null && ((auth.uid === $uid && auth.provider !== 'anonymous') || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
-        ".validate": "newData.hasChildren(['name', 'rank', 'comment', 'photo', 'ts']) && (auth.uid === 'REPLACE_WITH_ADMIN_UID' || newData.parent().parent().child('rosterJoinKeys').child($uid).val() === '500')",
+        ".validate": "newData.hasChildren(['name', 'rank', 'comment', 'photo', 'ts']) && (auth.uid === 'REPLACE_WITH_ADMIN_UID' || newData.parent().parent().child('rosterJoinKeys').child($uid).exists())",
         "name": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
         },
@@ -166,8 +166,8 @@
     },
     "presence": {
       ".read": true,
-      "$id": {
-        ".write": "auth != null && (!data.exists() || !newData.exists())",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.hasChildren(['ts'])",
         "ts": {
           ".validate": "newData.val() === now"

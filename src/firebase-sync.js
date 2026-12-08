@@ -422,23 +422,41 @@ window.firebaseKingdomPlayers = {
   }
 };
 
-// ---- Visitors online: presence/<id> = { ts } for every open tab, removed by the server on disconnect ----
-// Every visitor (guests too) is counted. The count shows above the live chat.
+// ---- Visitors online: presence/<uid> = { ts } for every visitor (guests too), removed by the server on disconnect ----
+// Each visitor can only write their own entry (see database.rules.json), so nobody can wipe or fake
+// other visitors. The entry is refreshed every few minutes and only fresh entries are counted, so an
+// entry left behind (for example after signing in, which changes the uid) drops out of the count.
+const PRESENCE_BEAT_MS = 4 * 60 * 1000;
+const PRESENCE_FRESH_MS = 10 * 60 * 1000;
 window.firebasePresence = {
   watch: async (onCount) => {
     if (!(await sdkReady)) return;
     await authReady;
-    let mine = null;
-    fb.onValue(fb.ref(db, '.info/connected'), async snap => {
-      if (snap.val() !== true) return;
+    let connected = false, mineUid = null, offset = 0, last = null;
+    const announce = async () => {
+      if (!connected) return;
       try {
-        if (!fb.auth.currentUser) await ensureUser();
-        mine = mine || fb.push(fb.ref(db, 'presence'));
-        await fb.onDisconnect(mine).remove();
-        await fb.set(mine, { ts: fb.serverTimestamp() });
+        const user = fb.auth.currentUser || await ensureUser();
+        const ref = fb.ref(db, `presence/${user.uid}`);
+        if (mineUid !== user.uid) { mineUid = user.uid; await fb.onDisconnect(ref).remove(); }
+        await fb.set(ref, { ts: fb.serverTimestamp() });
       } catch (error) { logError('Presence failed', error); }
+    };
+    const count = () => {
+      if (!last) return;
+      const now = Date.now() + offset;
+      let n = 0;
+      last.forEach(child => { const ts = child.child('ts').val(); if (typeof ts === 'number' && now - ts < PRESENCE_FRESH_MS) n++; });
+      onCount(n);
+    };
+    fb.onValue(fb.ref(db, '.info/serverTimeOffset'), snap => { offset = Number(snap.val()) || 0; });
+    fb.onValue(fb.ref(db, '.info/connected'), snap => {
+      connected = snap.val() === true;
+      if (connected) { mineUid = null; announce(); }
     });
-    fb.onValue(fb.ref(db, 'presence'), snap => { onCount(snap.size || 0); },
+    fb.onAuthStateChanged(fb.auth, () => { if (fb.auth.currentUser && fb.auth.currentUser.uid !== mineUid) announce(); });
+    setInterval(() => { announce(); count(); }, PRESENCE_BEAT_MS);
+    fb.onValue(fb.ref(db, 'presence'), snap => { last = snap; count(); },
       error => logError('Presence listener failed', error));
   }
 };

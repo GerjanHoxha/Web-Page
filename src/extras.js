@@ -130,7 +130,7 @@ export function renderExtrasShells() {
             <li>Send us a migration application with your might and player ID.</li>
             <li>When the migration window opens, use a migration scroll to move to Kingdom 500.</li>
           </ol>
-          <button class="btn-gold-sm" type="button" onclick="navigateSPA('apply')">Apply to Migrate</button>
+          <button class="btn-gold-sm" type="button" data-nav="apply">Apply to Migrate</button>
         </div>
       </div>
     </section>`;
