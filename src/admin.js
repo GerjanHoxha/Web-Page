@@ -3,8 +3,11 @@
  * Admin sign-in uses Firebase Authentication (email + password).
  */
 
+import { shrinkPhoto } from './kingdom-players.js';
 import { leaders, councilPhotos, oldCouncilPhotos, defaultStats, defaultGallery, GALLERY_SLOTS } from './data.js';
 import { readExtras } from './extras.js';
+
+const KP_PHOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -66,6 +69,8 @@ export class AdminEngine {
     document.getElementById('save-extras-btn')?.addEventListener('click', () => this._saveExtras());
     document.getElementById('refresh-opinions-btn')?.addEventListener('click', () => this._loadOpinions());
     document.getElementById('refresh-kplayers-btn')?.addEventListener('click', () => this._loadKingdomPlayers());
+    document.getElementById('kp-admin-cancel')?.addEventListener('click', () => this._kpReset());
+    document.getElementById('kp-admin-photo')?.addEventListener('change', e => { this._kpPickPhoto(e.target.files?.[0]); e.target.value = ''; });
     document.getElementById('export-csv-btn')?.addEventListener('click', () => this._exportCSV());
     document.getElementById('clear-feed-btn')?.addEventListener('click', () => this._clearActivityFeed());
   }
@@ -103,8 +108,6 @@ export class AdminEngine {
     this._loadDuty();
     this._loadActivityFeed();
     window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'activityFeed' } }));
-    const cnt = document.getElementById('cms-player-count');
-    if (cnt) cnt.textContent = this.roster.players.length;
   }
 
   async _auth() {
@@ -259,14 +262,21 @@ export class AdminEngine {
     this._kpStop = null;
     const stop = await window.firebaseKingdomPlayers?.watch(list => {
       if (list === null) { box.innerHTML = '<p style="color:var(--text-muted)">Could not load the cards: Firebase unavailable.</p>'; return; }
+      const cnt = document.getElementById('cms-player-count');
+      if (cnt) cnt.textContent = list.length;
+      this._kpList = list;
       if (!list.length) { box.innerHTML = '<p style="color:var(--text-muted)">No cards yet.</p>'; return; }
-      const photoOk = p => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p || '');
+      const photoOk = p => KP_PHOTO.test(p || '');
       box.innerHTML = [...list].reverse().map(p => `<div class="officer-edit-item" style="display:flex;gap:12px;align-items:flex-start;margin-bottom:8px">
           ${photoOk(p.photo) ? `<img src="${p.photo}" alt="" style="width:56px;height:56px;object-fit:cover;flex:none;border:2px solid var(--bronze)">` : ''}
           <div style="flex:1;min-width:0"><strong style="color:var(--gold)">${esc(p.name)}</strong>${/^R[1-5]$/.test(p.rank || '') ? ` <span class="badge-tag">${p.rank}</span>` : ''}
           <span style="color:var(--text-muted);font-size:.8rem">${p.ts ? ' · ' + esc(new Date(p.ts).toLocaleString()) : ''}</span>
           <p style="margin-top:4px;overflow-wrap:anywhere">${esc(p.comment)}</p></div>
-          <button class="btn-outline-sm" type="button" data-uid="${esc(p.uid)}">Delete</button></div>`).join('');
+          <div style="display:flex;flex-direction:column;gap:6px"><button class="btn-gold-sm" type="button" data-edit="${esc(p.uid)}">Edit</button><button class="btn-outline-sm" type="button" data-uid="${esc(p.uid)}">Delete</button></div></div>`).join('');
+      box.querySelectorAll('button[data-edit]').forEach(btn => btn.addEventListener('click', () => {
+        const p = this._kpList.find(x => x.uid === btn.dataset.edit);
+        if (p) this._kpStartEdit(p);
+      }));
       box.querySelectorAll('button[data-uid]').forEach(btn => btn.addEventListener('click', async () => {
         if (!(await this._confirm('Delete this player card?', 'Yes, delete'))) return;
         btn.disabled = true;
@@ -319,36 +329,57 @@ export class AdminEngine {
     if (ok) this._saved('Council Officers saved');
   }
 
+  // Warriors tab: add a card for anyone, or edit the card picked from the list.
+  _kpReset() {
+    this._kpEdit = null; this._kpPhoto = '';
+    ['new-player-name', 'new-player-rank', 'kp-admin-comment'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    const pv = document.getElementById('kp-admin-preview'); if (pv) pv.innerHTML = '<span aria-hidden="true">📷</span>';
+    const t = document.getElementById('kp-admin-title'); if (t) t.textContent = 'Add a Warrior Card';
+    const b = document.getElementById('add-player-btn'); if (b) b.textContent = 'Add Warrior';
+    const c = document.getElementById('kp-admin-cancel'); if (c) c.hidden = true;
+  }
+
+  _kpStartEdit(p) {
+    this._kpEdit = p.uid; this._kpPhoto = KP_PHOTO.test(p.photo || '') ? p.photo : '';
+    document.getElementById('new-player-name').value = p.name || '';
+    document.getElementById('new-player-rank').value = /^R[1-5]$/.test(p.rank || '') ? p.rank : '';
+    document.getElementById('kp-admin-comment').value = p.comment || '';
+    document.getElementById('kp-admin-preview').innerHTML = this._kpPhoto ? `<img src="${this._kpPhoto}" alt="">` : '<span aria-hidden="true">📷</span>';
+    document.getElementById('kp-admin-title').textContent = `Edit ${p.name || 'card'}`;
+    document.getElementById('add-player-btn').textContent = 'Save Changes';
+    document.getElementById('kp-admin-cancel').hidden = false;
+    document.getElementById('kp-admin-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async _kpPickPhoto(file) {
+    if (!file) return;
+    try {
+      this._kpPhoto = await shrinkPhoto(file);
+      document.getElementById('kp-admin-preview').innerHTML = `<img src="${this._kpPhoto}" alt="">`;
+    } catch { this._toast('❌ That file could not be used as a photo.'); }
+  }
+
   async _addPlayer() {
     const name = document.getElementById('new-player-name')?.value.trim();
     const rank = document.getElementById('new-player-rank')?.value || '';
-    const power = parseInt(document.getElementById('new-player-power')?.value) || 35_000_000;
-    if (!name) {
-      this._toast('❌ Enter warrior name!');
-      return;
-    }
-    if (!rank) {
-      this._toast('❌ Choose a rank (R1-R5)!');
-      return;
-    }
-    if (!(await this._confirm(`Add ${name} (${rank}) to the roster?`, 'Yes, add'))) return;
-    this.roster.players.unshift({
-      name,
-      rank,
-      power,
-      kills: Math.floor(power * 0.07),
-      status: 'Active'
-    });
-    this.roster.savePlayers();
-    const cnt = document.getElementById('cms-player-count');
-    if (cnt) cnt.textContent = this.roster.players.length;
-    this._saved(`Warrior ${name} added`);
-    if (window._currentPage === 'roster') window.navigateSPA('roster');
-    ['new-player-name', 'new-player-rank', 'new-player-power'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.value = '';
-    });
+    const comment = document.getElementById('kp-admin-comment')?.value.trim();
+    if (!name) { this._toast('❌ Enter the warrior name!'); return; }
+    if (!/^R[1-5]$/.test(rank)) { this._toast('❌ Choose a rank (R1-R5)!'); return; }
+    if (!this._kpPhoto) { this._toast('❌ Choose a photo!'); return; }
+    if (!comment) { this._toast('❌ Write a comment!'); return; }
+    const editing = this._kpEdit;
+    if (!(await this._confirm(editing ? `Save the changes to ${name}?` : `Add ${name} (${rank}) to the Warrior Saga?`, editing ? 'Yes, save' : 'Yes, add'))) return;
+    const btn = document.getElementById('add-player-btn');
+    if (btn) btn.disabled = true;
+    try {
+      await window.firebaseKingdomPlayers.adminSave(editing, { name, rank, comment, photo: this._kpPhoto });
+      this._saved(editing ? 'Card saved' : `Warrior ${name} added`);
+      this._kpReset();
+    } catch (e) {
+      this._toast('❌ Save failed: ' + (e?.message || 'check the database rules'));
+    } finally { if (btn) btn.disabled = false; }
   }
+
 
   _loadActivityFeed() {
     const items = this._feedItems();

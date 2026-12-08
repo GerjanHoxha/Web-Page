@@ -403,7 +403,19 @@ window.firebaseKingdomPlayers = {
     if (!user || user.isAnonymous) throw Object.assign(new Error('Not signed in.'), { code: 'k500/no-player' });
     await fb.remove(fb.ref(db, `kingdomPlayers/${user.uid}`));
   },
-  // Admin only (the rules refuse anyone else).
+  // Admin only (the rules refuse anyone else). Adds a card (key = null) or replaces card `key`.
+  adminSave: async (key, { name, rank, comment, photo }) => {
+    await needSdk();
+    const ref = key ? fb.ref(db, `kingdomPlayers/${key}`) : fb.push(fb.ref(db, 'kingdomPlayers'));
+    await fb.set(ref, {
+      name: String(name).slice(0, 24),
+      rank: String(rank),
+      comment: String(comment).slice(0, 300),
+      photo: String(photo),
+      ts: fb.serverTimestamp()
+    });
+    return ref.key;
+  },
   remove: async (uid) => {
     await needSdk();
     await fb.remove(fb.ref(db, `kingdomPlayers/${uid}`));
