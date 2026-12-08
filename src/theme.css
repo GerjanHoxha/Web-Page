@@ -734,3 +734,6 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 .kp-admin-form { display: grid; grid-template-columns: 160px 1fr; gap: 18px; align-items: start; }
 .kp-admin-form .kp-photo-preview { width: 150px; }
 @media (max-width: 600px) { .kp-admin-form { grid-template-columns: 1fr; } }
+.chat-head { align-items: center; gap: 14px; flex-wrap: wrap; }
+.chat-online { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; font-size: .85rem; letter-spacing: .06em; color: var(--gold-light); background: rgba(0,0,0,.35); border: 1px solid var(--bronze); border-radius: 999px; }
+.chat-online b { font-family: var(--font-heading); color: #7ccf5a; }

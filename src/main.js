@@ -62,6 +62,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupNavPlayer();
   setupLiveChat();
   setupChatPlayer();
+  setupOnlineCount();
   const onUrlChange = () => {
     const page = pageFromHash();
     if (page !== currentPage) navigate(page, { replace: true });
@@ -274,7 +275,7 @@ function renderHome() {
       </div>
     </section>
     <section class="section two-col-section" id="chat">
-      <div class="chat-col"><div class="section-header align-left"><h2>Mead Hall Chat</h2></div><div class="chat-box"><div class="chat-messages" id="chat-messages" aria-live="polite"></div><form class="chat-input-form" id="chat-form"><label class="sr-only" for="chat-nick">Warrior name</label><input type="text" id="chat-nick" placeholder="Your warrior name" maxlength="16" required><label class="sr-only" for="chat-text">Message</label><input type="text" id="chat-text" placeholder="Speak, warrior…" maxlength="200" required><button class="btn-gold-sm" type="submit">Send</button><p id="chat-status" class="chat-status" role="status" style="flex-basis:100%;margin:0;font-size:.85rem;color:#b3261e;display:none"></p></form></div></div>
+      <div class="chat-col"><div class="section-header align-left chat-head"><h2>Mead Hall Chat</h2><span class="chat-online" id="chat-online" role="status" hidden><span class="status-dot" aria-hidden="true"></span><b id="chat-online-n">0</b> online</span></div><div class="chat-box"><div class="chat-messages" id="chat-messages" aria-live="polite"></div><form class="chat-input-form" id="chat-form"><label class="sr-only" for="chat-nick">Warrior name</label><input type="text" id="chat-nick" placeholder="Your warrior name" maxlength="16" required><label class="sr-only" for="chat-text">Message</label><input type="text" id="chat-text" placeholder="Speak, warrior…" maxlength="200" required><button class="btn-gold-sm" type="submit">Send</button><p id="chat-status" class="chat-status" role="status" style="flex-basis:100%;margin:0;font-size:.85rem;color:#b3261e;display:none"></p></form></div></div>
       <div class="activity-feed-col"><div class="section-header align-left"><h2>War Horn</h2></div><div class="activity-feed" id="activity-feed" aria-live="polite"></div></div>
     </section>
     ${renderFeatures()}
@@ -524,7 +525,21 @@ function setupChatPlayer() {
   else window.addEventListener('load', start, { once: true });
 }
 
+// Live "N online" count above the chat, from presence/ in Firebase.
+let onlineCount = 0;
+function paintOnline() {
+  const box = document.getElementById('chat-online');
+  if (!box) return;
+  box.hidden = onlineCount < 1;
+  document.getElementById('chat-online-n').textContent = onlineCount;
+  box.title = onlineCount === 1 ? '1 warrior on the site right now' : `${onlineCount} warriors on the site right now`;
+}
+function setupOnlineCount() {
+  window.firebasePresence?.watch(n => { onlineCount = n; paintOnline(); });
+}
+
 function initChat() {
+  paintOnline();
   const nickInput = document.getElementById('chat-nick');
   if (nickInput && savedChatNick) nickInput.value = savedChatNick;
   applyChatNick();

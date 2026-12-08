@@ -421,3 +421,24 @@ window.firebaseKingdomPlayers = {
     await fb.remove(fb.ref(db, `kingdomPlayers/${uid}`));
   }
 };
+
+// ---- Visitors online: presence/<id> = { ts } for every open tab, removed by the server on disconnect ----
+// Every visitor (guests too) is counted. The count shows above the live chat.
+window.firebasePresence = {
+  watch: async (onCount) => {
+    if (!(await sdkReady)) return;
+    await authReady;
+    let mine = null;
+    fb.onValue(fb.ref(db, '.info/connected'), async snap => {
+      if (snap.val() !== true) return;
+      try {
+        if (!fb.auth.currentUser) await ensureUser();
+        mine = mine || fb.push(fb.ref(db, 'presence'));
+        await fb.onDisconnect(mine).remove();
+        await fb.set(mine, { ts: fb.serverTimestamp() });
+      } catch (error) { logError('Presence failed', error); }
+    });
+    fb.onValue(fb.ref(db, 'presence'), snap => { onCount(snap.size || 0); },
+      error => logError('Presence listener failed', error));
+  }
+};
