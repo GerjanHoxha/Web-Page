@@ -1,4 +1,5 @@
 import { TRAIN, HEAL, ROMAN, TIER_COLORS } from './troop-data.js';
+import { coverage } from './speedups.js';
 
 // Troops calculator: tier cards, a stats panel and a resource bar with the Actual Time,
 // in the same layout as the Valhalla Guide troops screen.
@@ -66,7 +67,7 @@ function compute(S) {
   const time = per.time * n / (1 + speed / 100);
   const cap = num(T.cap);
   return {
-    n, res, time,
+    n, res, time, perUnit: per.time / (1 + speed / 100),
     might: n * might,
     vr: mode === 'heal' ? null : n * might * 10,
     quick: mode === 'heal' || !cap || !n ? null : Math.ceil(n / cap),
@@ -107,6 +108,7 @@ export function viewTroops(S) {
       ${field('VR Points', c.vr ? '+' + big(c.vr) : '–', c.vr ? 'up' : '')}
       ${field(isPro ? 'Quick Promote' : 'Quick Train', c.quick ? '×' + c.quick : '–', c.quick ? 'gold' : '')}
     </div>
+    ${coverage(S, isHeal ? 'healing' : 'training', c.n && !c.badPromote ? c.time : 0, c.badPromote ? 0 : c.perUnit, isHeal ? 'heals' : 'troops')}
     ${T.showCosts ? costsTable(T, buffKind) : ''}
     <div class="vt-res" aria-live="polite">
       <div class="vt-res-list">${RES.map(([k, label, ico], j) => `<span class="vt-r" title="${label}"><i aria-hidden="true">${ico}</i><span class="sr-only">${label}</span>${c.n ? short(c.res[j]) : '–'}</span>`).join('')}</div>
@@ -167,4 +169,6 @@ function refresh(S) {
     const a = box.querySelectorAll(sel), b = fresh.querySelectorAll(sel);
     a.forEach((el, i) => { if (b[i]) { el.innerHTML = b[i].innerHTML; el.className = b[i].className; } });
   });
+  const oldCheck = box.querySelector('.vs-check'), newCheck = fresh.querySelector('.vs-check');
+  if (oldCheck && newCheck) oldCheck.replaceWith(newCheck);
 }

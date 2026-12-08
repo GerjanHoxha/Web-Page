@@ -19,9 +19,10 @@ The site uses Firebase Realtime Database for shared site content and Firebase Au
 - `applications` holds migration requests from the Apply page. Visitors can add one but cannot read them; the admin sees them in the Duty Log tab and can export them as CSV.
 - `rosterJoins/<uid>` holds warriors who added themselves on the Roster page. Anyone can read it. A visitor can add or update only their own entry, and only with the kingdom code.
 - `rosterJoinKeys/<uid>` holds the code each visitor typed. Nobody can read it; the rules accept it only if it equals the kingdom code (`'500'` in `database.rules.json`). To change the code, edit that value in the rules and publish. It never appears in the site's source code.
+- `players/<uid>/valhalla` holds a player's Valhalla Guide data (speedups, troop numbers, building and research plans) as one JSON string. Players make their own account with email and password on the My Speedups page. Only that player can read or write it, and anonymous visitors can't write there.
 - If Firebase can't be reached, chat falls back to the visitor's own browser.
 
 ## Access
 
-- The admin panel signs in with a Firebase email and password.
+- The admin panel signs in with a Firebase email and password. Players use email and password too, so after signing in the admin panel checks that the account can read `applications` (admin only) and signs anyone else out.
 - The Apply form has no code: anyone can send a request. The Firebase rules only let visitors add requests, not read, change or delete them.
