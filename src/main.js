@@ -14,6 +14,7 @@ import { renderWhySaga, initWhySaga } from './why-saga.js';
 import { scheduleDesignOffer, updateFooterOffer } from './design-offer.js';
 import { renderOpinions, initOpinions } from './opinions.js';
 import { renderToolCard, initToolCard } from './tool-card.js';
+import { renderValhalla, initValhalla } from './valhalla/valhalla.js';
 import { renderFeatures, renderExtrasShells, fillExtras, renderCommunityLinks } from './extras.js';
 
 const PLAYER_STORAGE_KEY = 'k500_players';
@@ -68,7 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
   updateFooterOffer();
 });
 
-const PAGES = ['home', 'why', 'tools', 'stats', 'leadership', 'roster', 'news', 'apply'];
+const PAGES = ['home', 'valhalla', 'why', 'tools', 'stats', 'leadership', 'roster', 'news', 'apply'];
 
 function pageFromHash() {
   const page = location.hash.replace('#', '');
@@ -95,6 +96,7 @@ function navigate(page, { replace = false } = {}) {
 
   switch (page) {
     case 'home': content.innerHTML = renderHome(); afterHome(); break;
+    case 'valhalla': content.innerHTML = renderValhalla(backBtn()); initValhalla(); break;
     case 'why': content.innerHTML = renderWhy(); initWhySaga(); break;
     case 'tools': content.innerHTML = renderToolCard(backBtn()); initToolCard(); break;
     case 'stats': content.innerHTML = renderStats(); afterStats(); break;
