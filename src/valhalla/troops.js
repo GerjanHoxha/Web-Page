@@ -121,11 +121,12 @@ export function viewTroops(S) {
 function costsTable(T, kind) {
   const rows = table(T, kind);
   const known = i => kind === 'heal' ? i === 6 : i <= 6;
+  const mightKnown = kind === 'train';
   const cell = (i, k, v) => `<td><input inputmode="decimal" data-tedit="${kind}" data-i="${i}" data-k="${k}" value="${esc((T.edits[kind][i] || {})[k] ?? '')}" placeholder="${v}" aria-label="${k}"></td>`;
   return `<div class="vt-costs"><h4>${kind === 'heal' ? 'Healing' : 'Training'} cost for one troop</h4>
     <p>Green rows come from the game (training: Chief's Hall 25 with normal buffs, so leave Training speed at 0 unless you have more). The rest are estimates (est.). Type over any value to use your own; empty boxes use the value shown.</p>
     <div class="vt-scroll"><table><thead><tr><th>Tier</th>${kind === 'train' ? '<th>Might</th>' : ''}${RES.map(r => `<th>${r[2]} ${r[1]}</th>`).join('')}<th>Seconds</th><th></th></tr></thead><tbody>
-    ${rows.map((r, i) => `<tr class="${known(i) ? 'known' : ''}"><th>T${i + 1}</th>${kind === 'train' ? cell(i, 'might', r.might) : ''}${r.res.map((v, j) => cell(i, 'r' + j, v)).join('')}${cell(i, 'time', r.time)}<td class="vt-src">${kind === 'heal' && i === 6 ? 'game' : kind === 'train' && i <= 6 ? 'your game' : 'est.'}</td></tr>`).join('')}
+    ${rows.map((r, i) => `<tr class="${known(i) ? 'known' : ''}"><th>T${i + 1}</th>${kind === 'train' ? cell(i, 'might', r.might) : ''}${r.res.map((v, j) => cell(i, 'r' + j, v)).join('')}${cell(i, 'time', r.time)}<td class="vt-src">${kind === 'heal' && i === 6 ? 'game' : kind === 'train' && i <= 6 ? 'your game' : mightKnown ? 'might: game, rest est.' : 'est.'}</td></tr>`).join('')}
     </tbody></table></div></div>`;
 }
 
