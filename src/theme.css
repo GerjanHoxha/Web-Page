@@ -695,3 +695,45 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 .nav-player { display: inline-block; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 24px; text-transform: none; letter-spacing: .04em; }
 .nav-player[hidden] { display: none; }
 @media (max-width: 760px) { .nav-player { max-width: 140px; } }
+
+/* ---------- Kingdom Players (Council subpage) ---------- */
+.kp-entry-section { padding-top: 0; }
+.kp-entry { display: flex; align-items: center; gap: 20px; width: 100%; padding: 20px 26px; text-align: left; font: inherit; color: var(--bone); cursor: pointer; transition: box-shadow .25s, border-color .25s, transform .25s; }
+.kp-entry:hover { border-color: var(--gold-deep); box-shadow: var(--panel-shadow), 0 0 0 2px var(--gold), 0 16px 34px rgba(255,140,40,.3); transform: translateY(-2px); }
+.kp-entry .portal-icon { font-size: 2.6rem; }
+.kp-entry-text { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.kp-entry-text b { font-family: var(--font-heading); font-weight: 900; font-size: 1.35rem; color: var(--gold-light); letter-spacing: .04em; }
+.kp-entry-text small { color: #d9c7a6; font-size: .95rem; }
+.kp-form-section { padding-bottom: 10px; }
+.kp-panel h3 { font-family: var(--font-heading); font-weight: 900; color: var(--gold); font-size: 1.3rem; margin-bottom: 6px; }
+.kp-lead { color: #d9c7a6; margin-bottom: 16px; }
+.kp-lead b { color: var(--gold-light); }
+.kp-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.kp-tabs button { flex: 1; min-height: 44px; font-family: var(--font-heading); font-weight: 700; letter-spacing: .08em; color: var(--muted); background: rgba(0,0,0,.25); border: 2px solid var(--wood-edge); cursor: pointer; }
+.kp-tabs button.on { color: var(--gold-light); border-color: var(--gold-deep); background: rgba(242,196,107,.1); }
+.kp-form-grid { display: grid; grid-template-columns: 180px 1fr; gap: 22px; align-items: start; }
+.kp-photo-pick { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.kp-photo-preview { width: 180px; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; font-size: 2.6rem; border: 3px solid var(--bronze); box-shadow: 0 0 0 3px var(--wood-dark), 0 0 0 5px var(--gold-deep); background: radial-gradient(circle, var(--blood), var(--blood-dark)); }
+.kp-photo-preview img { width: 100%; height: 100%; object-fit: cover; }
+.kp-photo-btn { cursor: pointer; }
+.kp-panel textarea { resize: vertical; min-height: 88px; }
+.kp-hint { color: var(--text-muted); font-size: .8rem; }
+.kp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 6px; }
+.kp-actions .btn-primary-block { flex: 1 1 220px; width: auto; }
+.kp-msg { margin-top: 14px; padding: 10px 14px; color: #a7e3a0; background: rgba(0,0,0,.3); border: 1px solid #3f7a3a; }
+.kp-msg.err { color: #ffb4a6; border-color: #a4473a; }
+.kp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.kp-card { padding: 16px 18px 22px; }
+.kp-card .kp-portrait { aspect-ratio: 1; }
+.kp-card .officer-photo-img { object-position: 50% 50%; }
+.kp-initial { position: relative; z-index: 1; font-family: var(--font-display); font-size: 4rem; color: var(--gold); text-shadow: 0 3px 0 #000; }
+.kp-comment { margin-top: 6px; color: #e8dcc2; font-size: 1rem; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.kp-me { border-color: var(--gold-deep); box-shadow: var(--panel-shadow), 0 0 0 2px var(--gold); }
+.kp-empty { grid-column: 1 / -1; text-align: center; color: var(--text-muted); padding: 30px 0; }
+@media (max-width: 1000px) { .kp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; } }
+@media (max-width: 600px) {
+  .kp-grid { grid-template-columns: 1fr; }
+  .kp-form-grid { grid-template-columns: 1fr; }
+  .kp-entry { flex-wrap: wrap; justify-content: center; text-align: center; padding: 18px; }
+  .kp-entry-text { flex-basis: 100%; }
+}

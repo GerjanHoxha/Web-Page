@@ -65,6 +65,7 @@ export class AdminEngine {
     document.getElementById('save-gallery-btn')?.addEventListener('click', () => this._saveGallery());
     document.getElementById('save-extras-btn')?.addEventListener('click', () => this._saveExtras());
     document.getElementById('refresh-opinions-btn')?.addEventListener('click', () => this._loadOpinions());
+    document.getElementById('refresh-kplayers-btn')?.addEventListener('click', () => this._loadKingdomPlayers());
     document.getElementById('export-csv-btn')?.addEventListener('click', () => this._exportCSV());
     document.getElementById('clear-feed-btn')?.addEventListener('click', () => this._clearActivityFeed());
   }
@@ -98,6 +99,7 @@ export class AdminEngine {
     this._renderGallery();
     this._renderExtras();
     this._loadOpinions();
+    this._loadKingdomPlayers();
     this._loadDuty();
     this._loadActivityFeed();
     window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'activityFeed' } }));
@@ -247,6 +249,32 @@ export class AdminEngine {
     } catch (e) {
       box.innerHTML = `<p style="color:var(--text-muted)">Could not load notes: ${esc(e?.message || 'Firebase unavailable')}</p>`;
     }
+  }
+
+  async _loadKingdomPlayers() {
+    const box = document.getElementById('kplayers-admin-list');
+    if (!box) return;
+    box.textContent = 'Loading…';
+    this._kpStop?.();
+    this._kpStop = null;
+    const stop = await window.firebaseKingdomPlayers?.watch(list => {
+      if (list === null) { box.innerHTML = '<p style="color:var(--text-muted)">Could not load the cards: Firebase unavailable.</p>'; return; }
+      if (!list.length) { box.innerHTML = '<p style="color:var(--text-muted)">No cards yet.</p>'; return; }
+      const photoOk = p => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p || '');
+      box.innerHTML = [...list].reverse().map(p => `<div class="officer-edit-item" style="display:flex;gap:12px;align-items:flex-start;margin-bottom:8px">
+          ${photoOk(p.photo) ? `<img src="${p.photo}" alt="" style="width:56px;height:56px;object-fit:cover;flex:none;border:2px solid var(--bronze)">` : ''}
+          <div style="flex:1;min-width:0"><strong style="color:var(--gold)">${esc(p.name)}</strong>
+          <span style="color:var(--text-muted);font-size:.8rem">${p.ts ? ' · ' + esc(new Date(p.ts).toLocaleString()) : ''}</span>
+          <p style="margin-top:4px;overflow-wrap:anywhere">${esc(p.comment)}</p></div>
+          <button class="btn-outline-sm" type="button" data-uid="${esc(p.uid)}">Delete</button></div>`).join('');
+      box.querySelectorAll('button[data-uid]').forEach(btn => btn.addEventListener('click', async () => {
+        if (!(await this._confirm('Delete this player card?', 'Yes, delete'))) return;
+        btn.disabled = true;
+        try { await window.firebaseKingdomPlayers.remove(btn.dataset.uid); this._saved('Card deleted'); }
+        catch (e) { btn.disabled = false; this._toast('❌ Delete failed: ' + (e?.message || 'check the database rules')); }
+      }));
+    });
+    this._kpStop = typeof stop === 'function' ? stop : null;
   }
 
   _renderExtras() {

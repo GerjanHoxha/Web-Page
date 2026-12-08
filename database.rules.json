@@ -138,6 +138,28 @@
           }
         }
       }
+    },
+    "kingdomPlayers": {
+      ".read": true,
+      "$uid": {
+        ".write": "auth != null && ((auth.uid === $uid && auth.provider !== 'anonymous') || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
+        ".validate": "newData.hasChildren(['name', 'comment', 'photo', 'ts']) && (auth.uid === 'REPLACE_WITH_ADMIN_UID' || newData.parent().parent().child('rosterJoinKeys').child($uid).val() === '500')",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
+        },
+        "comment": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 300"
+        },
+        "photo": {
+          ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length <= 150000"
+        },
+        "ts": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }

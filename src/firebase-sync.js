@@ -364,3 +364,47 @@ window.firebasePlayer = {
     await fb.set(fb.ref(db, `players/${user.uid}/valhalla`), { data: String(data), ts: fb.serverTimestamp() });
   }
 };
+
+// ---- Kingdom Players wall: kingdomPlayers/<uid> = { name, comment, photo, ts } ----
+// Anyone can read it. A signed-in player (not anonymous) can write only their own card, and only
+// after their kingdom code is on file (rosterJoinKeys/<uid>, same code as the Roster page).
+// The photo is a small JPEG shrunk in the browser and kept as text, so no Firebase Storage is needed.
+window.firebaseKingdomPlayers = {
+  // Calls onList(list) now and on every change. Returns an unsubscribe function.
+  watch: async (onList) => {
+    if (!(await sdkReady)) { onList(null); return () => {}; }
+    await authReady;
+    return fb.onValue(fb.ref(db, 'kingdomPlayers'), snapshot => {
+      const list = [];
+      snapshot.forEach(child => { list.push({ uid: child.key, ...child.val() }); });
+      onList(list.sort((a, b) => (a.ts || 0) - (b.ts || 0)));
+    }, error => { logError('Kingdom Players listener failed', error); onList(null); });
+  },
+  // Saves the signed-in player's own card. `code` is only sent the first time (or when it changed).
+  save: async ({ name, comment, photo }, code) => {
+    await needSdk();
+    const user = fb.auth.currentUser;
+    if (!user || user.isAnonymous) throw Object.assign(new Error('Not signed in.'), { code: 'k500/no-player' });
+    const updates = {
+      [`kingdomPlayers/${user.uid}`]: {
+        name: String(name).slice(0, 24),
+        comment: String(comment).slice(0, 300),
+        photo: String(photo),
+        ts: fb.serverTimestamp()
+      }
+    };
+    if (code) updates[`rosterJoinKeys/${user.uid}`] = String(code);
+    await fb.update(fb.ref(db), updates);
+  },
+  removeMine: async () => {
+    await needSdk();
+    const user = fb.auth.currentUser;
+    if (!user || user.isAnonymous) throw Object.assign(new Error('Not signed in.'), { code: 'k500/no-player' });
+    await fb.remove(fb.ref(db, `kingdomPlayers/${user.uid}`));
+  },
+  // Admin only (the rules refuse anyone else).
+  remove: async (uid) => {
+    await needSdk();
+    await fb.remove(fb.ref(db, `kingdomPlayers/${uid}`));
+  }
+};
