@@ -16,6 +16,7 @@ import { renderOpinions, initOpinions } from './opinions.js';
 import { renderToolCard, initToolCard } from './tool-card.js';
 import { renderValhalla, initValhalla, setValhallaView } from './valhalla/valhalla.js';
 import { initInstallApp } from './install-app.js';
+import { renderKingdomPlayers, initKingdomPlayers, stopKingdomPlayers } from './kingdom-players.js';
 import { renderFeatures, renderExtrasShells, fillExtras, renderCommunityLinks } from './extras.js';
 
 const PLAYER_STORAGE_KEY = 'k500_players';
@@ -73,7 +74,7 @@ document.addEventListener('DOMContentLoaded', () => {
   updateFooterOffer();
 });
 
-const PAGES = ['home', 'valhalla', 'why', 'tools', 'stats', 'leadership', 'roster', 'news', 'apply'];
+const PAGES = ['home', 'valhalla', 'why', 'tools', 'stats', 'leadership', 'kingdom-players', 'roster', 'news', 'apply'];
 
 function pageFromHash() {
   const page = location.hash.replace('#', '');
@@ -161,12 +162,15 @@ function navigate(page, { replace = false } = {}) {
   }
 
   document.querySelectorAll('.nav-link').forEach(a => {
-    a.classList.toggle('active', a.dataset.page === page || (page === 'home' && a.dataset.page === 'home'));
+    // Kingdom Players is a page of the Council, so COUNCIL stays lit there.
+    const navPage = page === 'kingdom-players' ? 'leadership' : page;
+    a.classList.toggle('active', a.dataset.page === navPage);
   });
 
   const content = document.getElementById('page-content');
   if (!content) return;
 
+  if (page !== 'kingdom-players') stopKingdomPlayers();
   switch (page) {
     case 'home': content.innerHTML = renderHome(); afterHome(); break;
     case 'valhalla': content.innerHTML = renderValhalla(backBtn()); initValhalla(); break;
@@ -174,6 +178,7 @@ function navigate(page, { replace = false } = {}) {
     case 'tools': content.innerHTML = renderToolCard(backBtn()); initToolCard(); break;
     case 'stats': content.innerHTML = renderStats(); afterStats(); break;
     case 'leadership': content.innerHTML = renderLeadership(); afterLeadership(); break;
+    case 'kingdom-players': content.innerHTML = renderKingdomPlayers(); initKingdomPlayers(); break;
     case 'roster': content.innerHTML = renderRoster(); afterRoster(); break;
     case 'news': content.innerHTML = renderNews(); afterNews(); break;
     case 'apply': content.innerHTML = renderApply(); afterApply(); break;
@@ -407,7 +412,7 @@ function renderLeadership() {
     const ally = esc(o.alliance || 'xHTx');
     return `<div class="leader-card"><div class="leader-portrait">${photo ? `<img src="${photo}" alt="${esc(o.name || 'Council officer')}" class="officer-photo-img" loading="lazy" onerror="this.parentNode.classList.add('no-photo');this.remove()">` : ''}<div class="leader-avatar">${esc(o.avatar || '👑')}</div></div><div class="leader-role">${esc(o.role || 'Council Member')}</div><h3 class="leader-name">${esc(o.name || 'Open Slot')}</h3><span class="badge-tag badge-${ally.replace(/[^\w-]/g, '')}">${ally}</span><p class="card-text" style="margin-top:10px">${esc(o.desc || 'Council position pending update.')}</p></div>`;
   }).join('');
-  return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>KINGDOM COUNCIL & OFFICERS</h1><p class="section-subtitle">Meet the council members leading Kingdom 500.</p></div><section class="section"><div class="leadership-grid-8">${cards}</div></section>${renderOpinions(opinionLeaders)}</main>`;
+  return `<main class="main-content subpage-content"><div class="subpage-header">${backBtn()}<h1>KINGDOM COUNCIL & OFFICERS</h1><p class="section-subtitle">Meet the council members leading Kingdom 500.</p></div><section class="section"><div class="leadership-grid-8">${cards}</div></section><section class="section kp-entry-section"><button type="button" class="kp-entry glass-card" onclick="window.navigateSPA('kingdom-players')"><span class="portal-icon" aria-hidden="true">ᚹ</span><span class="kp-entry-text"><b>Kingdom Players</b><small>Every warrior of 500 with their photo and a word for the kingdom. Pin your own card.</small></span><span class="portal-btn">Enter</span></button></section>${renderOpinions(opinionLeaders)}</main>`;
 }
 function afterLeadership() { initOpinions(); }
 

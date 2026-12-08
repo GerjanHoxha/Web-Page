@@ -20,6 +20,7 @@ The site uses Firebase Realtime Database for shared site content and Firebase Au
 - `rosterJoins/<uid>` holds warriors who added themselves on the Roster page. Anyone can read it. A visitor can add or update only their own entry, and only with the kingdom code.
 - `rosterJoinKeys/<uid>` holds the code each visitor typed. Nobody can read it; the rules accept it only if it equals the kingdom code (`'500'` in `database.rules.json`). To change the code, edit that value in the rules and publish. It never appears in the site's source code.
 - `players/<uid>/valhalla` holds a player's Valhalla Guide data (speedups, troop numbers, building and research plans) as one JSON string. Players make their own account with email and password on the My Speedups page. Only that player can read or write it, and anonymous visitors can't write there.
+- `kingdomPlayers/<uid>` holds each player's card on the Kingdom Players page (under the Council): name, comment, a small square JPEG photo kept as text, and the time. Anyone can read it. Only a signed-in player (not anonymous) can write their own card, and only once their kingdom code is on file in `rosterJoinKeys/<uid>`. The admin can delete any card. Photos are shrunk in the browser to 480px, so Firebase Storage is not needed.
 - If Firebase can't be reached, chat falls back to the visitor's own browser.
 
 ## Access
