@@ -683,3 +683,10 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
   .admin-tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
   .admin-tab-btn { flex: none; white-space: nowrap; }
 }
+
+/* ---------- Install app: footer button and the iPhone "Add to Home Screen" guide ---------- */
+.install-app-btn[hidden] { display: none; }
+.k-install-icon { display: block; margin: 0 auto 10px; border-radius: 14px; box-shadow: 0 0 0 2px var(--gold-deep); }
+.k-install-steps { text-align: left; margin: 0 0 18px 1.2em; color: var(--parchment); display: grid; gap: 8px; }
+.k-install-steps strong { color: var(--gold-light); }
+.k-share-ico { display: inline-flex; align-items: center; justify-content: center; width: 1.5em; height: 1.5em; border: 1px solid var(--gold); border-radius: 4px; font-size: .8em; color: var(--gold); }
