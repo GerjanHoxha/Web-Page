@@ -13,6 +13,7 @@ import { startGalleryShow } from './gallery-show.js';
 import { renderWhySaga, initWhySaga } from './why-saga.js';
 import { scheduleDesignOffer, updateFooterOffer } from './design-offer.js';
 import { renderOpinions, initOpinions } from './opinions.js';
+import { renderToolCard, initToolCard } from './tool-card.js';
 import { renderFeatures, renderExtrasShells, renderHeroesSection, fillExtras, renderCommunityLinks } from './extras.js';
 
 const PLAYER_STORAGE_KEY = 'k500_players';
@@ -67,7 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
   updateFooterOffer();
 });
 
-const PAGES = ['home', 'why', 'heroes', 'stats', 'leadership', 'roster', 'news', 'apply'];
+const PAGES = ['home', 'why', 'heroes', 'tools', 'stats', 'leadership', 'roster', 'news', 'apply'];
 
 function pageFromHash() {
   const page = location.hash.replace('#', '');
@@ -96,6 +97,7 @@ function navigate(page, { replace = false } = {}) {
     case 'home': content.innerHTML = renderHome(); afterHome(); break;
     case 'why': content.innerHTML = renderWhy(); initWhySaga(); break;
     case 'heroes': content.innerHTML = renderHeroes(); fillExtras(); break;
+    case 'tools': content.innerHTML = renderToolCard(backBtn()); initToolCard(); break;
     case 'stats': content.innerHTML = renderStats(); afterStats(); break;
     case 'leadership': content.innerHTML = renderLeadership(); afterLeadership(); break;
     case 'roster': content.innerHTML = renderRoster(); afterRoster(); break;

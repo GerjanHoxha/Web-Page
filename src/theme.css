@@ -583,3 +583,42 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 
 /* Keep clear of the floating sound button in the bottom-right corner. */
 @media (max-width: 760px) { .footer-design-offer { padding-right: 64px; } }
+
+/* ---------- Tool Card page: four tab cards on top, one panel below ---------- */
+.tc-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 26px; }
+.tc-tab { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 14px; text-align: center; color: var(--bone); font: inherit; cursor: pointer; background: linear-gradient(180deg, var(--wood-light), var(--wood)); border: 2px solid var(--wood-edge); border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(242,196,107,.12), 0 8px 20px rgba(0,0,0,.45); transition: border-color .2s, transform .2s, background .2s; }
+.tc-tab:hover, .tc-tab:focus-visible { border-color: var(--bronze); transform: translateY(-2px); }
+.tc-tab.on { border-color: var(--gold); background: linear-gradient(180deg, #4a3020, var(--wood-light)); box-shadow: inset 0 0 0 1px var(--gold), 0 0 18px rgba(242,196,107,.25); }
+.tc-tab .feature-rune { margin: 0; }
+.tc-tab-title { font-family: var(--font-heading); font-weight: 700; font-size: 1.05rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
+.tc-tab-text { font-size: .85rem; color: var(--text-muted); line-height: 1.4; }
+.tc-title { word-spacing: .25em; }
+.tc-panel { scroll-margin-top: 90px; }
+.tc-panel:focus { outline: none; }
+.tc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.tc-tile { display: flex; flex-direction: column; gap: 10px; }
+.tc-tile > a, .tc-tile > .tc-soon { margin-top: auto; align-self: flex-start; }
+.tc-wide { margin-top: 16px; }
+.tc-soon { font-family: var(--font-heading); font-size: .75rem; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); border: 1px dashed var(--wood-edge); padding: 8px 12px; border-radius: 999px; }
+.tc-subhead { font-family: var(--font-heading); color: var(--gold); letter-spacing: .08em; margin: 28px 0 12px; text-align: center; }
+.tc-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
+.tc-list { padding-left: 18px; font-size: .92rem; color: var(--parchment); display: grid; gap: 6px; }
+.tc-picks { list-style: none; display: grid; gap: 10px; font-size: .9rem; }
+.tc-picks li { display: flex; gap: 10px; align-items: flex-start; }
+.tc-picks .codex-tier { margin-left: 0; flex: none; }
+.tc-muted { color: var(--text-muted); font-size: .85rem; }
+.tc-dl { display: grid; gap: 4px; font-size: .9rem; }
+.tc-dl dt { font-weight: 700; color: var(--gold-light); margin-top: 6px; }
+.tc-dl dd { color: var(--text-muted); }
+.tc-credit { margin-top: 28px; text-align: center; font-size: .82rem; color: var(--text-muted); }
+.tc-credit a { color: var(--gold); }
+@media (max-width: 760px) {
+  .tc-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .tc-tab { padding: 12px 8px; }
+  .tc-tab-text { font-size: .78rem; }
+}
+/* Six nav links: on phones they sit in two rows of three instead of scrolling sideways. */
+@media (max-width: 760px) {
+  .nav-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; overflow: visible; }
+  .nav-link { padding: 8px 4px; text-align: center; white-space: nowrap; }
+}
