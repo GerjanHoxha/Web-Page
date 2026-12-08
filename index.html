@@ -88,7 +88,6 @@
           <button class="admin-tab-btn" data-tab="cms-gallery" type="button">🖼️ Gallery</button>
           <button class="admin-tab-btn" data-tab="cms-extras" type="button">🎁 Codes &amp; Links</button>
           <button class="admin-tab-btn" data-tab="cms-opinions" type="button">📌 Opinions</button>
-          <button class="admin-tab-btn" data-tab="cms-kplayers" type="button">🛡️ Warrior Saga</button>
         </div>
 
         <div id="cms-stats" class="cms-tab-content active">
@@ -108,14 +107,31 @@
         </div>
 
         <div id="cms-roster" class="cms-tab-content">
-          <h3>Add Warrior to Roster</h3>
-          <div class="form-row">
-            <input type="text" id="new-player-name" placeholder="Player Name">
-            <select id="new-player-rank"><option value="">Choose rank…</option><option>R1</option><option>R2</option><option>R3</option><option>R4</option><option>R5</option></select>
-            <input type="number" id="new-player-power" placeholder="Might">
-            <button class="btn-gold-sm" id="add-player-btn" type="button">Add Warrior</button>
+          <h3 id="kp-admin-title">Add a Warrior Card</h3>
+          <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:12px;">The cards in Home → Warrior Saga. Players can add their own card there; here you can add one for anyone, or edit and delete any card.</p>
+          <div class="kp-admin-form" id="kp-admin-form">
+            <div class="kp-photo-pick">
+              <div class="kp-photo-preview" id="kp-admin-preview"><span aria-hidden="true">📷</span></div>
+              <label class="btn-outline-sm kp-photo-btn" for="kp-admin-photo">Choose photo</label>
+              <input id="kp-admin-photo" type="file" accept="image/*" class="sr-only">
+            </div>
+            <div class="kp-fields">
+              <div class="form-row">
+                <input type="text" id="new-player-name" maxlength="24" placeholder="Player name" aria-label="Player name">
+                <select id="new-player-rank" aria-label="Rank"><option value="">Choose rank…</option><option>R1</option><option>R2</option><option>R3</option><option>R4</option><option>R5</option></select>
+              </div>
+              <textarea id="kp-admin-comment" maxlength="300" rows="3" placeholder="Comment" aria-label="Comment" style="width:100%;margin-top:10px"></textarea>
+              <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+                <button class="btn-gold-sm" id="add-player-btn" type="button">Add Warrior</button>
+                <button class="btn-outline-sm" id="kp-admin-cancel" type="button" hidden>Cancel edit</button>
+              </div>
+            </div>
           </div>
-          <p style="font-size:0.8rem; color:var(--text-muted); margin-top:8px">Warriors registered: <strong id="cms-player-count">0</strong></p>
+          <div class="admin-actions-bar" style="margin-top:20px">
+            <h3>Warrior Cards (<span id="cms-player-count">0</span>)</h3>
+            <button class="btn-outline-sm" id="refresh-kplayers-btn" type="button">Refresh</button>
+          </div>
+          <div id="kplayers-admin-list" style="margin-top:12px"></div>
         </div>
 
         <div id="cms-duty" class="cms-tab-content">
@@ -154,13 +170,6 @@
           <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:12px;">Notes players pinned on the Council page, newest first. Each leader shows the latest 12.</p>
           <button class="btn-outline-sm" id="refresh-opinions-btn" type="button">Refresh</button>
           <div id="opinions-admin-list" style="margin-top:12px"></div>
-        </div>
-
-        <div id="cms-kplayers" class="cms-tab-content">
-          <h3>Warrior Saga Cards</h3>
-          <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:12px;">Cards players pinned in Home → Warrior Saga, newest first. Delete any card that should not be there.</p>
-          <button class="btn-outline-sm" id="refresh-kplayers-btn" type="button">Refresh</button>
-          <div id="kplayers-admin-list" style="margin-top:12px"></div>
         </div>
 
         <div id="cms-extras" class="cms-tab-content">

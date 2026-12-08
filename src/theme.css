@@ -731,3 +731,6 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 .chat-nick-locked { color: var(--gold-light); border-color: var(--gold-deep); cursor: default; }
 .kp-wall-section .roster-controls { margin-top: -6px; }
 .kp-rank { flex: 0 1 160px; }
+.kp-admin-form { display: grid; grid-template-columns: 160px 1fr; gap: 18px; align-items: start; }
+.kp-admin-form .kp-photo-preview { width: 150px; }
+@media (max-width: 600px) { .kp-admin-form { grid-template-columns: 1fr; } }

@@ -45,7 +45,7 @@ function errorText(error, sentCode) {
 }
 
 /** Square-crops the picture from the centre and shrinks it to a small JPEG data URL. */
-function shrinkPhoto(file) {
+export function shrinkPhoto(file) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
