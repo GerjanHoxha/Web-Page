@@ -263,7 +263,7 @@ export class AdminEngine {
       const photoOk = p => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p || '');
       box.innerHTML = [...list].reverse().map(p => `<div class="officer-edit-item" style="display:flex;gap:12px;align-items:flex-start;margin-bottom:8px">
           ${photoOk(p.photo) ? `<img src="${p.photo}" alt="" style="width:56px;height:56px;object-fit:cover;flex:none;border:2px solid var(--bronze)">` : ''}
-          <div style="flex:1;min-width:0"><strong style="color:var(--gold)">${esc(p.name)}</strong>
+          <div style="flex:1;min-width:0"><strong style="color:var(--gold)">${esc(p.name)}</strong>${/^R[1-5]$/.test(p.rank || '') ? ` <span class="badge-tag">${p.rank}</span>` : ''}
           <span style="color:var(--text-muted);font-size:.8rem">${p.ts ? ' · ' + esc(new Date(p.ts).toLocaleString()) : ''}</span>
           <p style="margin-top:4px;overflow-wrap:anywhere">${esc(p.comment)}</p></div>
           <button class="btn-outline-sm" type="button" data-uid="${esc(p.uid)}">Delete</button></div>`).join('');

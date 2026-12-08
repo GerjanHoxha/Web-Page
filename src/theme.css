@@ -697,13 +697,6 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 @media (max-width: 760px) { .nav-player { max-width: 140px; } }
 
 /* ---------- Kingdom Players (Council subpage) ---------- */
-.kp-entry-section { padding-top: 0; }
-.kp-entry { display: flex; align-items: center; gap: 20px; width: 100%; padding: 20px 26px; text-align: left; font: inherit; color: var(--bone); cursor: pointer; transition: box-shadow .25s, border-color .25s, transform .25s; }
-.kp-entry:hover { border-color: var(--gold-deep); box-shadow: var(--panel-shadow), 0 0 0 2px var(--gold), 0 16px 34px rgba(255,140,40,.3); transform: translateY(-2px); }
-.kp-entry .portal-icon { font-size: 2.6rem; }
-.kp-entry-text { flex: 1; display: flex; flex-direction: column; gap: 4px; }
-.kp-entry-text b { font-family: var(--font-heading); font-weight: 900; font-size: 1.35rem; color: var(--gold-light); letter-spacing: .04em; }
-.kp-entry-text small { color: #d9c7a6; font-size: .95rem; }
 .kp-form-section { padding-bottom: 10px; }
 .kp-panel h3 { font-family: var(--font-heading); font-weight: 900; color: var(--gold); font-size: 1.3rem; margin-bottom: 6px; }
 .kp-lead { color: #d9c7a6; margin-bottom: 16px; }
@@ -734,7 +727,7 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 @media (max-width: 600px) {
   .kp-grid { grid-template-columns: 1fr; }
   .kp-form-grid { grid-template-columns: 1fr; }
-  .kp-entry { flex-wrap: wrap; justify-content: center; text-align: center; padding: 18px; }
-  .kp-entry-text { flex-basis: 100%; }
 }
 .chat-nick-locked { color: var(--gold-light); border-color: var(--gold-deep); cursor: default; }
+.kp-wall-section .roster-controls { margin-top: -6px; }
+.kp-rank { flex: 0 1 160px; }

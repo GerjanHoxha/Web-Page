@@ -365,7 +365,7 @@ window.firebasePlayer = {
   }
 };
 
-// ---- Kingdom Players wall: kingdomPlayers/<uid> = { name, comment, photo, ts } ----
+// ---- Warrior Saga cards: kingdomPlayers/<uid> = { name, rank, comment, photo, ts } ----
 // Anyone can read it. A signed-in player (not anonymous) can write only their own card, and only
 // after their kingdom code is on file (rosterJoinKeys/<uid>, same code as the Roster page).
 // The photo is a small JPEG shrunk in the browser and kept as text, so no Firebase Storage is needed.
@@ -381,13 +381,14 @@ window.firebaseKingdomPlayers = {
     }, error => { logError('Kingdom Players listener failed', error); onList(null); });
   },
   // Saves the signed-in player's own card. `code` is only sent the first time (or when it changed).
-  save: async ({ name, comment, photo }, code) => {
+  save: async ({ name, rank, comment, photo }, code) => {
     await needSdk();
     const user = fb.auth.currentUser;
     if (!user || user.isAnonymous) throw Object.assign(new Error('Not signed in.'), { code: 'k500/no-player' });
     const updates = {
       [`kingdomPlayers/${user.uid}`]: {
         name: String(name).slice(0, 24),
+        rank: String(rank),
         comment: String(comment).slice(0, 300),
         photo: String(photo),
         ts: fb.serverTimestamp()
