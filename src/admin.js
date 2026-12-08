@@ -254,57 +254,20 @@ export class AdminEngine {
   _renderExtras() {
     const x = readExtras();
     const codes = Array.from({ length: 6 }, (_, i) => x.codes[i] || { code: '', reward: '' });
-    const heroes = Array.from({ length: 6 }, (_, i) => x.heroes[i] || { name: '', role: '', img: '', note: '' });
     const codeBox = document.getElementById('codes-editor-list');
-    const heroBox = document.getElementById('heroes-editor-list');
-    if (!codeBox || !heroBox) return;
+    if (!codeBox) return;
     codeBox.innerHTML = codes.map((c, i) => `<div class="form-row" style="margin-bottom:8px">
         <input type="text" id="code-${i}" value="${esc(c.code)}" maxlength="24" placeholder="Code" aria-label="Code ${i + 1}">
         <input type="text" id="code-rw-${i}" value="${esc(c.reward)}" maxlength="60" placeholder="Reward / note" aria-label="Code ${i + 1} reward">
       </div>`).join('');
-    heroBox.innerHTML = heroes.map((h, i) => `<div class="officer-edit-item gallery-edit-item">
-        <img class="gallery-edit-preview" id="hero-prev-${i}" alt="" ${h.img ? `src="${esc(h.img)}"` : 'hidden'}>
-        <div style="flex:1;min-width:0">
-          <div class="form-row">
-            <input type="text" id="hero-name-${i}" value="${esc(h.name)}" maxlength="30" placeholder="Hero name" aria-label="Hero ${i + 1} name">
-            <input type="text" id="hero-role-${i}" value="${esc(h.role)}" maxlength="30" placeholder="Role (e.g. Infantry lead)" aria-label="Hero ${i + 1} role">
-          </div>
-          <div class="form-row" style="margin-top:8px">
-            <input type="text" id="hero-img-${i}" value="${esc(h.img && !h.img.startsWith('data:') ? h.img : '')}" placeholder="https://… portrait link" aria-label="Hero ${i + 1} portrait link">
-            <label class="btn-outline-sm gallery-upload">Upload<input type="file" accept="image/*" id="hero-file-${i}" hidden></label>
-          </div>
-          <textarea id="hero-note-${i}" maxlength="400" rows="2" placeholder="Build notes: talents, pairings, gear" aria-label="Hero ${i + 1} build notes" style="width:100%;margin-top:8px">${esc(h.note)}</textarea>
-        </div>
-      </div>`).join('');
     document.getElementById('extras-discord').value = x.discord || '';
     document.getElementById('extras-contact').value = x.contact || '';
-    this._heroData = heroes.map(h => (h.img && h.img.startsWith('data:') ? h.img : ''));
-    heroes.forEach((_, i) => {
-      const urlIn = document.getElementById(`hero-img-${i}`);
-      const prev = document.getElementById(`hero-prev-${i}`);
-      urlIn?.addEventListener('input', () => {
-        this._heroData[i] = '';
-        const v = urlIn.value.trim();
-        if (v.startsWith('https://')) { prev.src = v; prev.hidden = false; } else if (!v) { prev.hidden = true; }
-      });
-      document.getElementById(`hero-file-${i}`)?.addEventListener('change', async e => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        try {
-          const data = await shrinkImage(file, 640, 0.8);
-          this._heroData[i] = data;
-          urlIn.value = '';
-          prev.src = data; prev.hidden = false;
-        } catch { this._toast('❌ That file could not be read as an image.'); }
-      });
-    });
   }
 
   _saveExtras() {
     const val = id => document.getElementById(id)?.value.trim() || '';
     const extras = {
       codes: Array.from({ length: 6 }, (_, i) => ({ code: val(`code-${i}`), reward: val(`code-rw-${i}`) })).filter(c => c.code),
-      heroes: Array.from({ length: 6 }, (_, i) => ({ name: val(`hero-name-${i}`), role: val(`hero-role-${i}`), img: this._heroData?.[i] || val(`hero-img-${i}`), note: val(`hero-note-${i}`) })).filter(h => h.name),
       discord: val('extras-discord'),
       contact: val('extras-contact')
     };
@@ -315,7 +278,7 @@ export class AdminEngine {
       });
     }
     window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'extras' } }));
-    this._toast('✅ Codes & heroes saved!');
+    this._toast('✅ Codes & links saved!');
     this.audio?.playClick();
   }
 
