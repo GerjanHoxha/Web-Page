@@ -79,7 +79,7 @@ export function viewPlan(S, groups) {
       <div class="vt-res-list">${RES.map(([, label, ico], j) => `<span class="vt-r" title="${label}"><i aria-hidden="true">${ico}</i><span class="sr-only">${label}</span>${t.count ? short(t.res[j]) : '–'}</span>`).join('')}</div>
       <div class="vt-time"><span>⌛ Actual Time</span><b>${t.count ? fmt(t.time) : '–'}</b></div>
     </div>
-    ${coverage(S, S.view, t.count ? t.time : 0, 0, '')}
+    ${coverage(S, S.view, t.count ? { time: t.time, res: t.res } : { time: 0 }, null, '')}
     <p class="vt-note">${t.count ? `${t.count} upgrade${t.count > 1 ? 's' : ''} planned in ${esc(S.group[S.view])}.` : 'No upgrades planned yet.'}</p>
   </div>`;
 }

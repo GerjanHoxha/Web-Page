@@ -316,3 +316,14 @@ input.vt-in:focus { box-shadow: 0 0 0 2px var(--gold); }
   .vs-all { align-items: flex-start; }
   .va-in { flex-direction: column; align-items: stretch; }
 }
+.vs-res { padding: 14px 16px; background: rgba(0,0,0,.3); border: 1px solid var(--wood-edge); border-radius: 4px; }
+.vs-res h4 { font-family: var(--font-heading); color: var(--gold); }
+.vs-res > p { margin: 2px 0 10px; font-size: .82rem; color: var(--text-muted); }
+.vs-res-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 14px; }
+.vs-res-row label { display: flex; flex-direction: column; gap: 4px; font-family: var(--font-heading); font-size: .8rem; color: var(--parchment); }
+.vs-res-row input { width: 100%; }
+.vs-res-row small { min-height: 1em; font-size: .72rem; color: #39d27a; }
+.vs-check > div { flex: 1 1 260px; display: flex; flex-direction: column; gap: 3px; }
+.vs-check > div p { flex: none; }
+.vs-check .vs-v { font-size: 1rem; }
+@media (max-width: 600px) { .vs-res-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
