@@ -4,9 +4,13 @@ export const defaultStats = {
   kvkWon: 5
 };
 
-// Default council portraits: free Viking reenactment photos from Unsplash (Unsplash License),
-// stored at 4K width (3840px). The council page shows a lighter copy; see displayPhoto in main.js.
-export const councilPhotos = [
+// Default council portraits: original illustrated Viking profile portraits (public/council),
+// one per seat. Not photos, not film stills.
+export const councilPhotos = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `/council/viking-${n}.svg`);
+
+// The photos the council used before the illustrated portraits. A saved officer whose photo is
+// still one of these shows the new portrait instead (Council Hall used to save them by default).
+export const oldCouncilPhotos = [
   'https://images.unsplash.com/photo-1772920908850-75f9c051fc2a?auto=format&fit=crop&w=3840&q=90',
   'https://images.unsplash.com/photo-1783479333319-fa8d7a586358?auto=format&fit=crop&w=3840&q=90',
   'https://images.unsplash.com/photo-1767128312636-de243003b0fe?auto=format&fit=crop&w=3840&q=90',

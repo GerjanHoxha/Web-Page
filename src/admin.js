@@ -3,7 +3,7 @@
  * Admin sign-in uses Firebase Authentication (email + password).
  */
 
-import { leaders, councilPhotos, defaultStats, defaultGallery, GALLERY_SLOTS } from './data.js';
+import { leaders, councilPhotos, oldCouncilPhotos, defaultStats, defaultGallery, GALLERY_SLOTS } from './data.js';
 import { readExtras } from './extras.js';
 
 function esc(value) {
@@ -166,7 +166,7 @@ export class AdminEngine {
         </div>
         <div class="form-group" style="margin-top:8px">
           <label style="font-size:0.8rem;color:var(--text-muted)">Photo URL</label>
-          <input type="text" id="off-photo-${i}" value="${esc(o.photo || councilPhotos[i])}" placeholder="https://...">
+          <input type="text" id="off-photo-${i}" value="${esc(o.photo && !oldCouncilPhotos.includes(o.photo) ? o.photo : councilPhotos[i])}" placeholder="https://... or /council/viking-1.svg">
         </div>
         <div class="form-group">
           <label style="font-size:0.8rem;color:var(--text-muted)">Short Bio</label>

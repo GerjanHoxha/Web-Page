@@ -8,7 +8,7 @@ import { AudioEngine } from './audio.js';
 import { I18nEngine } from './i18n.js';
 import { AdminEngine } from './admin.js';
 import { renderNews, afterNews } from './news.js';
-import { leaders, councilPhotos, defaultStats, defaultGallery } from './data.js';
+import { leaders, councilPhotos, oldCouncilPhotos, defaultStats, defaultGallery } from './data.js';
 import { startGalleryShow } from './gallery-show.js';
 import { renderWhySaga, initWhySaga } from './why-saga.js';
 import { scheduleDesignOffer, updateFooterOffer } from './design-offer.js';
@@ -189,7 +189,7 @@ function esc(value) {
 }
 
 function safeImg(url) {
-  return typeof url === 'string' && /^(https:\/\/|data:image\/)/.test(url.trim()) ? esc(url.trim()) : '';
+  return typeof url === 'string' && /^(https:\/\/|data:image\/|\/council\/viking-\d+\.svg$)/.test(url.trim()) ? esc(url.trim()) : '';
 }
 
 function backBtn() { return `<button class="back-link" type="button" onclick="window.navigateSPA('home')">← Back to Kingdom Hub</button>`; }
@@ -398,14 +398,22 @@ function displayPhoto(url) {
   return url.replace(/([?&])w=\d+/, '$1w=1200');
 }
 
+// An officer's own photo, or the illustrated Viking portrait for that seat. Photos that are
+// still the old stock defaults are replaced by the portrait too.
+function councilPhoto(o, i) {
+  const own = typeof o.photo === 'string' ? o.photo.trim() : '';
+  if (own && !oldCouncilPhotos.includes(own)) return displayPhoto(safeImg(own)) || councilPhotos[i];
+  return councilPhotos[i];
+}
+
 function renderLeadership() {
   let raw = window.firebaseData?.read('councilOfficers');
   if (!Array.isArray(raw)) { try { raw = JSON.parse(localStorage.getItem('k500_officers') || '[]'); } catch { raw = []; } }
   const officers = Array.isArray(raw) && raw.length ? raw : leaders;
   const slots = Array.from({ length: 8 }, (_, i) => officers[i] || { name: 'Open Slot', role: 'Awaiting assignment', alliance: 'xHTx', desc: 'This council position is empty.' });
-  const opinionLeaders = slots.map((o, i) => ({ name: o.name || 'Open Slot', role: o.role || 'Council Member', photo: displayPhoto(safeImg(o.photo) || councilPhotos[i]) }));
+  const opinionLeaders = slots.map((o, i) => ({ name: o.name || 'Open Slot', role: o.role || 'Council Member', photo: councilPhoto(o, i) }));
   const cards = slots.map((o, i) => {
-    const photo = displayPhoto(safeImg(o.photo) || councilPhotos[i]);
+    const photo = councilPhoto(o, i);
     const ally = esc(o.alliance || 'xHTx');
     return `<div class="leader-card"><div class="leader-portrait">${photo ? `<img src="${photo}" alt="${esc(o.name || 'Council officer')}" class="officer-photo-img" loading="lazy" onerror="this.parentNode.classList.add('no-photo');this.remove()">` : ''}<div class="leader-avatar">${esc(o.avatar || '👑')}</div></div><div class="leader-role">${esc(o.role || 'Council Member')}</div><h3 class="leader-name">${esc(o.name || 'Open Slot')}</h3><span class="badge-tag badge-${ally.replace(/[^\w-]/g, '')}">${ally}</span><p class="card-text" style="margin-top:10px">${esc(o.desc || 'Council position pending update.')}</p></div>`;
   }).join('');
