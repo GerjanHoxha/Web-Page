@@ -4,11 +4,8 @@
 // Upgrade costs are not public, so each card takes the cost shown in the game
 // for the levels you plan; the page adds everything up.
 
-<<<<<<< HEAD
 import { coverage } from './speedups.js';
 
-=======
->>>>>>> 0ad649161d090ebff71a0dbd44733dca81a43e29
 const RES = [['food', 'Food', '🍖'], ['lumber', 'Lumber', '🪵'], ['stone', 'Stone', '🪨'], ['gold', 'Gold', '🪙']];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = v => { const n = parseFloat(String(v ?? '').replace(/[,\s]/g, '')); return isFinite(n) && n > 0 ? n : 0; };
@@ -82,10 +79,7 @@ export function viewPlan(S, groups) {
       <div class="vt-res-list">${RES.map(([, label, ico], j) => `<span class="vt-r" title="${label}"><i aria-hidden="true">${ico}</i><span class="sr-only">${label}</span>${t.count ? short(t.res[j]) : '–'}</span>`).join('')}</div>
       <div class="vt-time"><span>⌛ Actual Time</span><b>${t.count ? fmt(t.time) : '–'}</b></div>
     </div>
-<<<<<<< HEAD
     ${coverage(S, S.view, t.count ? t.time : 0, 0, '')}
-=======
->>>>>>> 0ad649161d090ebff71a0dbd44733dca81a43e29
     <p class="vt-note">${t.count ? `${t.count} upgrade${t.count > 1 ? 's' : ''} planned in ${esc(S.group[S.view])}.` : 'No upgrades planned yet.'}</p>
   </div>`;
 }
@@ -120,9 +114,6 @@ function refresh(S, groups) {
     const a = box.querySelector(sel), b = fresh.querySelector(sel);
     if (a && b) a.innerHTML = b.innerHTML;
   });
-<<<<<<< HEAD
   const oldCheck = box.querySelector('.vs-check'), newCheck = fresh.querySelector('.vs-check');
   if (oldCheck && newCheck) oldCheck.replaceWith(newCheck);
-=======
->>>>>>> 0ad649161d090ebff71a0dbd44733dca81a43e29
 }

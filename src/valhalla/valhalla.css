@@ -259,7 +259,6 @@ input.vt-in:focus { box-shadow: 0 0 0 2px var(--gold); }
   .vp-row input, .vp-time input { width: 100%; }
   .vp-row label { flex: 1 1 40%; }
 }
-<<<<<<< HEAD
 
 /* ---------- Account + My Speedups ---------- */
 .vg-top-r { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
@@ -317,5 +316,3 @@ input.vt-in:focus { box-shadow: 0 0 0 2px var(--gold); }
   .vs-all { align-items: flex-start; }
   .va-in { flex-direction: column; align-items: stretch; }
 }
-=======
->>>>>>> 0ad649161d090ebff71a0dbd44733dca81a43e29
