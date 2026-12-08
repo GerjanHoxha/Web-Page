@@ -1,5 +1,6 @@
 import { guides, guideGroups } from './guides.js';
 import './valhalla.css';
+import { viewTroops, troopClick, troopInput } from './troops.js';
 
 // Valhalla Guide page: a hub with four sections (Troops, Building, Research, Guides),
 // laid out like valhallaguide.com: side menu, paper sheet in the middle, quick switch.
@@ -80,8 +81,8 @@ function draw() {
   if (!app) return;
   const sec = SECTIONS.find(s => s.id === S.view);
   app.innerHTML = `<header class="vg-top"><span class="vg-brush">${sec ? sec.title : 'Valhalla Guide'}</span>${S.view === 'home' ? '' : '<button type="button" class="vg-pill" data-go="home">Hub</button>'}</header>
-    ${S.view === 'home' ? viewHome() : `<div class="vg-body"><aside class="vg-side">${side()}${quick()}</aside><div class="vg-main">${S.view === 'guides' ? viewGuide() : viewCalc()}</div></div>`}`;
-  if (S.view !== 'home' && S.view !== 'guides') recalc();
+    ${S.view === 'home' ? viewHome() : `<div class="vg-body"><aside class="vg-side">${side()}${quick()}</aside><div class="vg-main">${S.view === 'guides' ? viewGuide() : S.view === 'troops' ? viewTroops(S, save) : viewCalc()}</div></div>`}`;
+  if (S.view === 'building' || S.view === 'research') recalc();
 }
 
 function viewHome() {
@@ -94,7 +95,7 @@ function quick() {
 }
 
 function side() {
-  if (S.view === 'troops') return `<nav class="vg-groups">${CALC.troops.modes.map(([id, label]) => `<button type="button" class="vg-group${S.mode === id ? ' on' : ''}" data-mode="${id}">${label}</button>`).join('')}</nav>`;
+  if (S.view === 'troops') return `<nav class="vg-groups">${CALC.troops.modes.map(([id, label]) => `<button type="button" class="vg-group${S.mode === id ? ' on' : ''}" data-mode="${id}"><span class="vg-ico" aria-hidden="true">${{ train: '⚔', heal: '✚', promote: '⌃' }[id]}</span>${label}</button>`).join('')}</nav>`;
   if (S.view === 'building' || S.view === 'research') {
     const groups = Object.keys(CALC[S.view].groups);
     return `<nav class="vg-groups">${groups.map(g => `<button type="button" class="vg-group${S.group[S.view] === g ? ' on' : ''}" data-group="${esc(g)}">${esc(g)}</button>`).join('')}</nav>`;
@@ -182,6 +183,7 @@ function onClick(e) {
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
+  if (S.view === 'troops' && troopClick(d, S, save, draw)) return;
   if (d.go) { S.view = d.go; save(); draw(); document.getElementById('vg-app').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (d.mode) { S.mode = d.mode; save(); draw(); return; }
   if (d.group) { S.group[S.view] = d.group; S.sheets[S.view] = blankSheet(); save(); draw(); return; }
@@ -203,6 +205,7 @@ function onClick(e) {
 function onInput(e) {
   const el = e.target;
   const d = el.dataset;
+  if (S.view === 'troops') { troopInput(el, e, S, save, draw); return; }
   if (!('row' in d || 'sp' in d || 'buff' in d)) return;
   if (!el.isConnected) return;
   const sh = sheet();
