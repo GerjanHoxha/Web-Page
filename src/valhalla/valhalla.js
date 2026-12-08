@@ -49,6 +49,13 @@ function load() {
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} queueSave(); };
 const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
+// Opens a sheet of the guide, e.g. from the player name in the top bar.
+export function setValhallaView(view) {
+  S.view = view;
+  saveLocal();
+  draw();
+}
+
 // ---------- shell ----------
 let accountWired = false;
 export function renderValhalla(backBtn) {
