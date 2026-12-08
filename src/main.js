@@ -57,6 +57,7 @@ document.addEventListener('DOMContentLoaded', () => {
     a.addEventListener('click', e => { e.preventDefault(); navigate(a.dataset.page); });
   });
 
+  setupFoldingNav();
   setupLiveChat();
   const onUrlChange = () => {
     const page = pageFromHash();
@@ -74,6 +75,56 @@ const PAGES = ['home', 'valhalla', 'why', 'tools', 'stats', 'leadership', 'roste
 function pageFromHash() {
   const page = location.hash.replace('#', '');
   return PAGES.includes(page) ? page : 'home';
+}
+
+/**
+ * The top menu folds away when the page scrolls down and leaves a thin "Menu" bar.
+ * Tapping the bar brings the full menu back; it folds again on the next scroll down,
+ * and opens by itself near the top of the page.
+ */
+function setupFoldingNav() {
+  const nav = document.querySelector('.nav');
+  if (!nav) return;
+  const bar = document.createElement('button');
+  bar.type = 'button';
+  bar.className = 'nav-mini';
+  bar.setAttribute('aria-label', 'Show menu');
+  bar.innerHTML = '<span class="nav-mini-bars" aria-hidden="true"><i></i><i></i><i></i></span>Menu';
+  nav.after(bar);
+
+  let folded = false;
+  let lastY = window.scrollY;
+  let openedAt = null;
+  const setFolded = value => {
+    if (value === folded) return;
+    folded = value;
+    nav.classList.toggle('is-folded', value);
+    bar.classList.toggle('show', value);
+    nav.toggleAttribute('inert', value);
+  };
+  bar.addEventListener('click', e => {
+    openedAt = window.scrollY;
+    setFolded(false);
+    // Keyboard users land on the menu they just opened.
+    if (e.detail === 0) nav.querySelector('.nav-link.active, .nav-link')?.focus({ preventScroll: true });
+  });
+
+  let ticking = false;
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      const y = window.scrollY;
+      const top = nav.offsetHeight;
+      if (y <= top) { setFolded(false); openedAt = null; }
+      else if (y > lastY) {
+        // After a tap on the bar, let the menu stay open until the page has moved down a little.
+        if (openedAt === null || y > openedAt + 60) { setFolded(true); openedAt = null; }
+      }
+      lastY = y;
+    });
+  }, { passive: true });
 }
 
 function navigate(page, { replace = false } = {}) {
