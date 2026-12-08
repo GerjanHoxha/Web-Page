@@ -289,13 +289,9 @@ export class AdminEngine {
 
   _renderExtras() {
     const x = readExtras();
-    const codes = Array.from({ length: 6 }, (_, i) => x.codes[i] || { code: '', reward: '' });
     const codeBox = document.getElementById('codes-editor-list');
     if (!codeBox) return;
-    codeBox.innerHTML = codes.map((c, i) => `<div class="form-row" style="margin-bottom:8px">
-        <input type="text" id="code-${i}" value="${esc(c.code)}" maxlength="24" placeholder="Code" aria-label="Code ${i + 1}">
-        <input type="text" id="code-rw-${i}" value="${esc(c.reward)}" maxlength="60" placeholder="Reward / note" aria-label="Code ${i + 1} reward">
-      </div>`).join('');
+    codeBox.innerHTML = `<textarea id="codes-editor" rows="12" style="width:100%;font-family:monospace" aria-label="Gift codes, one per line">${esc(x.codes.map(c => c.reward ? `${c.code} | ${c.reward}` : c.code).join('\n'))}</textarea>`;
     document.getElementById('extras-discord').value = x.discord || '';
     document.getElementById('extras-contact').value = x.contact || '';
   }
@@ -304,7 +300,11 @@ export class AdminEngine {
     if (!(await this._confirm('Save the gift codes and links?'))) return;
     const val = id => document.getElementById(id)?.value.trim() || '';
     const extras = {
-      codes: Array.from({ length: 6 }, (_, i) => ({ code: val(`code-${i}`), reward: val(`code-rw-${i}`) })).filter(c => c.code),
+      codes: (document.getElementById('codes-editor')?.value || '').split('\n').map(line => {
+        const [code, ...note] = line.split('|');
+        return { code: code.trim().slice(0, 24), reward: note.join('|').trim().slice(0, 60) };
+      }).filter(c => c.code).slice(0, 100),
+      codesV: 2,
       discord: val('extras-discord'),
       contact: val('extras-contact')
     };
