@@ -9,7 +9,7 @@ export const firebaseConfig = {
   messagingSenderId: "89505150941",
   appId: "1:89505150941:web:7c95c15726208279ea6834",
   measurementId: "G-HSKBQV43G1",
-  // reCAPTCHA v3 *site* key for Firebase App Check. Site keys are public by design; the secret key
-  // stays only in the Firebase console.
+  // reCAPTCHA Enterprise (Google Cloud Fraud Defense) key ID for Firebase App Check. Key IDs are
+  // public by design.
   recaptchaSiteKey: "6Lcl1kIuAAAAAABIuIgNdE8GsU8gVsgdxCRwbDuE"
 };

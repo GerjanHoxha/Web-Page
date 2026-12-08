@@ -6,17 +6,17 @@ const SDK = 'https://www.gstatic.com/firebasejs/11.10.0';
 let db = null;
 let fb = null;
 
-// Firebase App Check: proves requests come from this site (reCAPTCHA v3), so bots can't flood the
+// Firebase App Check: proves requests come from this site (reCAPTCHA Enterprise / Fraud Defense), so bots can't flood the
 // chat, notes or applications once App Check is enforced in the Firebase console.
 // reCAPTCHA is loaded first: if it is blocked (ad blockers, some networks), App Check is skipped,
 // because Firebase would otherwise wait for it forever and the chat and logins would hang.
 function loadRecaptcha(key) {
   return new Promise((resolve, reject) => {
-    if (window.grecaptcha?.execute) { resolve(); return; }
+    if (window.grecaptcha?.enterprise?.execute) { resolve(); return; }
     const s = document.createElement('script');
-    s.src = `https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(key)}`;
+    s.src = `https://www.google.com/recaptcha/enterprise.js?render=${encodeURIComponent(key)}`;
     s.async = true;
-    s.onload = () => (window.grecaptcha ? resolve() : reject(new Error('reCAPTCHA did not start')));
+    s.onload = () => (window.grecaptcha?.enterprise ? resolve() : reject(new Error('reCAPTCHA did not start')));
     s.onerror = () => reject(new Error('reCAPTCHA is blocked'));
     setTimeout(() => reject(new Error('reCAPTCHA took too long')), 8000);
     document.head.appendChild(s);
@@ -41,7 +41,7 @@ async function startAppCheck(app) {
   const ac = await appCheckReady;
   if (!ac) return;
   try {
-    ac.initializeAppCheck(app, { provider: new ac.ReCaptchaV3Provider(firebaseConfig.recaptchaSiteKey), isTokenAutoRefreshEnabled: true });
+    ac.initializeAppCheck(app, { provider: new ac.ReCaptchaEnterpriseProvider(firebaseConfig.recaptchaSiteKey), isTokenAutoRefreshEnabled: true });
   } catch (error) {
     console.warn('[Kingdom 500 Firebase] App Check could not start.', error);
   }
