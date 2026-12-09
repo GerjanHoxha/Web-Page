@@ -53,14 +53,16 @@ export const ready = (async () => {
 export const ref = path => fb.ref(fb.db, path);
 
 // Calls the Worker's /api/chat/* with the player's Firebase ID token.
+// A Blob is sent as it is (photos); anything else as JSON.
 export async function api(path, body) {
   const user = fb.auth?.currentUser;
   if (!user) throw new Error('Sign in first.');
   const token = await user.getIdToken();
+  const raw = body instanceof Blob;
   const res = await fetch(`/api/chat/${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(body || {})
+    headers: { 'Content-Type': raw ? (body.type || 'application/octet-stream') : 'application/json', Authorization: `Bearer ${token}` },
+    body: raw ? body : JSON.stringify(body || {})
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status });

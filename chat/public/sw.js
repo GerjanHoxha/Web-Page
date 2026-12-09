@@ -1,7 +1,7 @@
 // Kingdom 500 Chat service worker.
 // - Keeps the app's own files so it opens fast; live data (Firebase, Agora, /api) always goes to the network.
 // - Shows push notifications sent through Firebase Cloud Messaging, unless the app is open on screen.
-const VERSION = 'k500-chat-v2';
+const VERSION = 'k500-chat-v3';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/badge-96.png'];
 
 self.addEventListener('install', event => {
@@ -53,7 +53,7 @@ self.addEventListener('push', event => {
   const d = payload.data || payload.notification || {};
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    if (wins.some(w => w.visibilityState === 'visible' && w.focused)) return;
+    if (d.force !== '1' && wins.some(w => w.visibilityState === 'visible' && w.focused)) return;
     await self.registration.showNotification(d.title || 'Kingdom 500', {
       body: d.body || '',
       icon: '/icons/icon-192.png',

@@ -68,11 +68,16 @@ Cloudflare translator is used (about 4,000 messages a day on the free plan).
 The **GIF** button appears in the message box once the key is set. A new GIPHY key allows 100 searches an hour; searches are
 cached for an hour, so a kingdom rarely reaches that. GIPHY can raise the limit for free if you apply for a production key.
 
+## Photos
+
+Photos are shrunk on the phone (longest side 1600px, usually 100-400 KB) and stored in the Workers KV namespace bound as
+`PHOTOS` (created automatically on the first deploy). The free plan holds 1 GB and accepts 1,000 new photos a day.
+
 ## How it works
 
 - `chat/index.html`, `chat/src/*`: the app (`vite.chat.config.js`, built to `dist-chat/`). `chat/public/sw.js`: its service worker (offline shell, notifications).
 - `worker/chat-worker.js` + `wrangler.chat.jsonc`: the app's own Worker.
-- `worker/chat-api.js`: `/api/chat/config`, `/api/chat/voice-token`, `/api/chat/notify`, `/api/chat/translate`, `/api/chat/gifs`, plus a cron every
+- `worker/chat-api.js`: `/api/chat/config`, `/api/chat/voice-token`, `/api/chat/notify`, `/api/chat/translate`, `/api/chat/gifs`, `/api/chat/photo`, `/api/chat/push-test`, plus a cron every
   minute for event reminders (15 minutes before) and queued notifications.
 - Data lives under `k5chat/` in the Realtime Database: `channels`, `members`, `roles` (king/mod), `mutes`, `bans`, `msgs/<channel>`,
   `reacts`, `pins`, `tr` (cached translations), `events`, `rsvp`, `online`, `typing` (who is typing right now), `voice` (who is in which room), `push` (phone tokens,

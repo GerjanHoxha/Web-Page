@@ -5,6 +5,7 @@ const KEY = 'k5chat.pushKey';
 
 export const supported = () => 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
 export const isOn = () => supported() && Notification.permission === 'granted' && Boolean(localStorage.getItem(KEY));
+export const blocked = () => 'Notification' in window && Notification.permission === 'denied';
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 

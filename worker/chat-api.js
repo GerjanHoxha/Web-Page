@@ -3,6 +3,9 @@
 //   POST /api/chat/voice-token   Agora token for a voice room (members only)
 //   POST /api/chat/notify        push notifications for a new message or event
 //   POST /api/chat/translate     translate messages into the reader's language (cached)
+//   POST /api/chat/photo         upload a chat photo (members only, already compressed by the app)
+//   GET  /api/chat/photo/<id>    a chat photo
+//   POST /api/chat/push-test     send a test notification to the caller's own devices
 //   POST /api/chat/gifs          GIF search through GIPHY (cached for an hour)
 // plus `scheduled` (cron, every minute): event reminders and the push queue.
 //
@@ -31,14 +34,17 @@ export async function chatApi(request, env, ctx) {
   const route = url.pathname.replace(/^\/api\/chat\/?/, '');
   try {
     if (route === 'config' && request.method === 'GET') return config(env);
+    if (route.startsWith('photo/') && request.method === 'GET') return getPhoto(env, route.slice(6), ctx);
     if (request.method !== 'POST') throw new HttpError(405, 'Method not allowed.');
     if (!sameOrigin(request)) throw new HttpError(403, 'Forbidden.');
     const user = await verifyIdToken((request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''), env);
+    if (route === 'photo') return json(await putPhoto(env, user, request));
     const body = await request.json().catch(() => ({}));
     if (route === 'voice-token') return json(await voiceToken(env, user, body));
     if (route === 'notify') return json(await notify(env, user, body, ctx));
     if (route === 'translate') return json(await translate(env, user, body));
     if (route === 'gifs') return json(await gifs(env, body, ctx));
+    if (route === 'push-test') return json(await pushTest(env, user));
     throw new HttpError(404, 'Not found.');
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 500;
@@ -64,8 +70,48 @@ function config(env) {
     server: Boolean(serviceAccount(env)),
     vapidKey: key(env, 'FCM_VAPID_KEY') || null,
     gifs: Boolean(key(env, 'GIPHY_KEY')),
+    photos: Boolean(env.PHOTOS && serviceAccount(env)),
     rooms: VOICE_ROOMS
   }, 200, { 'Cache-Control': 'public, max-age=60' });
+}
+
+// ---- photos ----
+// Stored in Workers KV (free: 1 GB, 1,000 new photos a day). Ids are random and unguessable.
+const PHOTO_ID = /^[A-Za-z0-9_-]{22}$/;
+const PHOTO_MAX = 700 * 1024;
+const isJpeg = b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+const isWebp = b => b.length > 12 && String.fromCharCode(...b.slice(0, 4)) === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'WEBP';
+
+async function putPhoto(env, user, request) {
+  if (!env.PHOTOS) throw new HttpError(503, 'Photos are not set up yet.');
+  const length = Number(request.headers.get('Content-Length') || 0);
+  if (length > PHOTO_MAX) throw new HttpError(413, 'That photo is too big.');
+  await memberInfo(database(env), user.uid, env);
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (!bytes.length || bytes.length > PHOTO_MAX) throw new HttpError(413, 'That photo is too big.');
+  const type = isJpeg(bytes) ? 'image/jpeg' : isWebp(bytes) ? 'image/webp' : '';
+  if (!type) throw new HttpError(415, 'Only photos can be sent.');
+  const raw = crypto.getRandomValues(new Uint8Array(16));
+  const id = btoa(String.fromCharCode(...raw)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  await env.PHOTOS.put(`p/${id}`, bytes, { metadata: { type, uid: user.uid, ts: Date.now() } });
+  return { id };
+}
+
+async function getPhoto(env, id, ctx) {
+  if (!env.PHOTOS || !PHOTO_ID.test(id)) return new Response('Not found', { status: 404 });
+  const cache = globalThis.caches?.default;
+  const cacheKey = new Request(`https://k500-photo-cache.invalid/${id}`);
+  const hit = cache && await cache.match(cacheKey);
+  if (hit) return hit;
+  const { value, metadata } = await env.PHOTOS.getWithMetadata(`p/${id}`, { type: 'arrayBuffer' });
+  if (!value) return new Response('Not found', { status: 404 });
+  const res = new Response(value, { headers: {
+    'Content-Type': metadata?.type === 'image/webp' ? 'image/webp' : 'image/jpeg',
+    'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'", 'Cross-Origin-Resource-Policy': 'same-origin'
+  } });
+  if (cache) ctx?.waitUntil?.(cache.put(cacheKey, res.clone()));
+  return res;
 }
 
 // ---- GIFs ----
@@ -149,7 +195,7 @@ async function notify(env, user, body, ctx) {
   for (const [uid, m] of Object.entries(members || {})) {
     if (uid === msg.uid || bans?.[uid] || !pushes?.[uid]) continue;
     if (channel?.private && !isMod(uid)) continue;
-    const pref = m.notify || 'mentions';
+    const pref = m.notify || 'all';
     if (pref === 'off') continue;
     const wanted = pref === 'all' || channel?.locked || msg.everyone || msg.mentions?.[uid];
     if (wanted) targets.push(uid);
@@ -171,6 +217,19 @@ async function notifyEvent(env, db, user, eventId) {
   return send(env, db, targets, pushes, { title: `📅 New event: ${ev.title}`, body: 'Tap to see when it starts and say if you are coming.', url: `/#/events/${eventId}`, tag: `ev-${eventId}` });
 }
 
+// Sends to the caller's own devices and reports what Google answered, so problems are visible in the app.
+async function pushTest(env, user) {
+  if (!key(env, 'FCM_VAPID_KEY')) throw new HttpError(503, 'Notifications are not set up on the server yet.');
+  const db = database(env);
+  const mine = await db.get(`k5chat/push/${user.uid}`);
+  const list = Object.entries(mine || {}).filter(([, p]) => p?.token).map(([k, p]) => ({ uid: user.uid, key: k, token: p.token }));
+  if (!list.length) return { devices: 0, ok: 0, errors: [] };
+  const results = await deliver(env, db, list.slice(0, 10), {
+    title: '🔔 Kingdom 500', body: 'Notifications work on this device!', url: '/#/me', tag: 'test', force: '1'
+  });
+  return { devices: list.length, ok: results.filter(r => r.ok).length, errors: results.filter(r => !r.ok).map(r => r.error) };
+}
+
 async function send(env, db, uids, pushes, payload) {
   const list = [];
   for (const uid of uids) for (const [key, p] of Object.entries(pushes[uid] || {})) if (p?.token) list.push({ uid, key, token: p.token });
@@ -185,23 +244,26 @@ async function deliver(env, db, list, payload) {
   const token = await accessToken(env);
   const pid = projectId(env);
   const dead = {};
-  await Promise.all(list.map(async t => {
+  const results = await Promise.all(list.map(async t => {
     const res = await fetch(`https://fcm.googleapis.com/v1/projects/${pid}/messages:send`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: {
         token: t.token,
-        data: { title: payload.title, body: payload.body, url: payload.url, tag: payload.tag },
+        data: { title: payload.title, body: payload.body, url: payload.url, tag: payload.tag || '', ...(payload.force ? { force: '1' } : {}) },
         webpush: { headers: { Urgency: 'high', TTL: '86400' } }
       } })
-    }).catch(() => null);
-    if (!res) return;
-    if (res.status === 404 || res.status === 400) {
-      const text = await res.text();
-      if (/UNREGISTERED|registration-token-not-registered|INVALID_ARGUMENT/.test(text)) dead[`${t.uid}/${t.key}`] = null;
-    }
+    }).catch(error => ({ ok: false, status: 0, text: async () => String(error?.message || error) }));
+    if (res.ok) return { ok: true };
+    const text = (await res.text()).slice(0, 300);
+    console.error('[push] FCM', res.status, text);
+    if ((res.status === 404 || res.status === 400) && /UNREGISTERED|registration-token-not-registered|INVALID_ARGUMENT/.test(text)) dead[`${t.uid}/${t.key}`] = null;
+    let error = `Google answered ${res.status}`;
+    try { error += `: ${JSON.parse(text).error.message}`; } catch { if (text) error += `: ${text.slice(0, 120)}`; }
+    return { ok: false, error };
   }));
   if (Object.keys(dead).length) await db.patch('k5chat/push', dead);
+  return results;
 }
 
 // ---- translation ----
