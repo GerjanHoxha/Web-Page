@@ -217,6 +217,9 @@
           "note": {
             ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 1500"
           },
+          "gallery": {
+            ".validate": "newData.isBoolean()"
+          },
           "$other": {
             ".validate": false
           }
@@ -419,6 +422,9 @@
               "$other": {
                 ".validate": false
               }
+            },
+            "help": {
+              ".validate": "newData.val() === true"
             },
             "$other": {
               ".validate": false
@@ -777,6 +783,33 @@
           "$ch": {
             ".write": "auth != null && auth.uid === $uid",
             ".validate": "$ch.matches(/^[a-z0-9-]{1,24}$/) && newData.val() === true"
+          }
+        }
+      },
+      "help": {
+        ".read": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists())",
+        "$ch": {
+          "$mid": {
+            ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && (data.child('uid').val() === auth.uid || (root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king'))))",
+            ".validate": "newData.hasChildren(['uid', 'need'])",
+            "uid": {
+              ".validate": "newData.isString() && (!data.exists() || newData.val() === data.val())"
+            },
+            "need": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 300"
+            },
+            "done": {
+              ".validate": "newData.isBoolean()"
+            },
+            "claims": {
+              "$u": {
+                ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && auth.uid === $u",
+                ".validate": "auth.uid === $u && newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         }
       },
