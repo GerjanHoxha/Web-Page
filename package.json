@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dev:chat": "vite -c vite.chat.config.js",
+    "build:chat": "vite build -c vite.chat.config.js"
   },
   "devDependencies": {
     "vite": "^8.3.6"

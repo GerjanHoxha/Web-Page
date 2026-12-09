@@ -83,7 +83,7 @@ let installPrompt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; refreshInstall(); });
 window.addEventListener('appinstalled', () => { installPrompt = null; refreshInstall(); });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  navigator.serviceWorker.register('/chat/sw.js', { scope: '/chat/' }).catch(err => console.warn('Service worker not registered:', err));
+  navigator.serviceWorker.register('/sw.js').catch(err => console.warn('Service worker not registered:', err));
   navigator.serviceWorker.addEventListener('message', e => { if (e.data?.type === 'open' && e.data.url) location.hash = e.data.url.split('#')[1] || ''; });
 }
 
@@ -129,7 +129,7 @@ function authScreen(mode = 'in', note = '') {
       <p class="msg ${note ? '' : 'hidden'}" role="alert">${esc(note)}</p>
       <button class="btn big" type="submit">${up ? 'Create account' : 'Sign in'}</button>
       ${up ? '' : '<button class="link" type="button" data-forgot>Forgot password?</button>'}
-      <p class="fine">Same account as the Kingdom 500 website. <a href="/">Back to the website</a></p>
+      <p class="fine">Same account as on the Kingdom 500 website.</p>
     </form></div>`;
   const form = $('form', app);
   const say = (t, ok) => { const m = $('.msg', form); m.textContent = t; m.classList.remove('hidden'); m.classList.toggle('ok', Boolean(ok)); };
@@ -960,8 +960,8 @@ function meView(full) {
       </section>
       <section class="panel form">
         <h3>Notifications</h3>
-        <p class="fine">${pushOn ? '✅ On for this phone.' : push.isIOS() && !push.isStandalone() ? 'On iPhone, first add the app to your Home Screen (see below), then turn notifications on from the app.' : 'Get a notification when someone mentions you, for announcements and for events.'}</p>
-        <button class="btn ${pushOn ? 'ghost' : ''}" data-push>${pushOn ? 'Turn off on this phone' : '🔔 Turn on notifications'}</button>
+        <p class="fine">${pushOn ? '✅ On for this device.' : push.isIOS() && !push.isStandalone() ? 'On iPhone, first add the app to your Home Screen (see below), then turn notifications on from the app.' : 'Get a notification on this phone or computer when someone mentions you, for announcements and for events. Turn it on once on each device you use.'}</p>
+        <button class="btn ${pushOn ? 'ghost' : ''}" data-push>${pushOn ? 'Turn off on this device' : '🔔 Turn on notifications'}</button>
         <label><span>Notify me about</span><select name="notify">
           <option value="mentions" ${(S.me.notify || 'mentions') === 'mentions' ? 'selected' : ''}>Mentions, announcements and events</option>
           <option value="all" ${S.me.notify === 'all' ? 'selected' : ''}>Every message</option>
@@ -969,7 +969,6 @@ function meView(full) {
       </section>
       ${installHintHtml(true)}
       <section class="panel">
-        <a class="btn ghost" href="/">🌐 Open the Kingdom 500 website</a>
         <button class="btn ghost danger" data-out>Sign out</button>
       </section>
     </div>`;
@@ -991,7 +990,7 @@ function meView(full) {
   $('[data-push]', v).onclick = async e => {
     const b = e.currentTarget; b.disabled = true;
     try {
-      if (push.isOn()) { await push.disable(S.user.uid); toast('Notifications off for this phone.'); }
+      if (push.isOn()) { await push.disable(S.user.uid); toast('Notifications off for this device.'); }
       else { await push.enable(S.user.uid); toast('Notifications are on!'); }
     } catch (err) { toast(err.message, true); }
     meView(true);

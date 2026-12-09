@@ -1,0 +1,12 @@
+# Security headers for the Kingdom 500 Chat app (its own Worker, dist-chat/).
+# The app needs the microphone (voice rooms) and Agora's voice servers, so connect-src allows https/wss.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.gstatic.com https://*.firebasedatabase.app https://www.google.com/recaptcha/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: mediastream:; connect-src 'self' https: wss:; frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/ https://vikingrise500.firebaseapp.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(self), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+
+/sw.js
+  Cache-Control: no-cache

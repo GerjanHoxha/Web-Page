@@ -21,7 +21,7 @@ export async function enable(uid) {
   const cfg = await serverConfig();
   if (!cfg.push || !cfg.vapidKey) throw new Error('Notifications are not set up on the server yet.');
   const perm = await Notification.requestPermission();
-  if (perm !== 'granted') throw new Error('Notifications are blocked. Allow them in your phone settings for this app.');
+  if (perm !== 'granted') throw new Error('Notifications are blocked. Allow notifications for this app in your phone or browser settings.');
   const reg = await navigator.serviceWorker.ready;
   const m = await messaging();
   if (!m) throw new Error('This browser cannot receive notifications.');

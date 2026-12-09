@@ -1,0 +1,47 @@
+{
+  "id": "/",
+  "name": "Kingdom 500 Chat",
+  "short_name": "K500 Chat",
+  "description": "Kingdom 500's own app: chat with auto-translation, events, voice rooms and notifications.",
+  "start_url": "/?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#120d0a",
+  "theme_color": "#1c130d",
+  "lang": "en",
+  "categories": [
+    "games",
+    "social"
+  ],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Events",
+      "url": "/#/events"
+    },
+    {
+      "name": "Voice rooms",
+      "url": "/#/voice"
+    }
+  ]
+}
