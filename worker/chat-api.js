@@ -194,8 +194,9 @@ async function notify(env, user, body, ctx) {
   if (done || Date.now() - (msg.ts || 0) > 5 * 60 * 1000) return { sent: 0 };
   await db.put(`k5chat/notified/${id}`, Date.now());
 
-  const [members, roles, bans, pushes, muted, left] = await Promise.all([
-    db.get('k5chat/members'), db.get('k5chat/roles'), db.get('k5chat/bans'), db.get('k5chat/push'), db.get('k5chat/chmute'), db.get('k5chat/left')
+  const [members, roles, bans, pushes, muted, left, ranks, status] = await Promise.all([
+    db.get('k5chat/members'), db.get('k5chat/roles'), db.get('k5chat/bans'), db.get('k5chat/push'), db.get('k5chat/chmute'), db.get('k5chat/left'),
+    db.get('k5chat/ranks'), db.get('k5chat/status')
   ]);
   const isMod = uid => roles?.[uid] === 'mod' || roles?.[uid] === 'king';
   const targets = [];
@@ -204,8 +205,10 @@ async function notify(env, user, body, ctx) {
     if (uid === msg.uid || bans?.[uid] || !pushes?.[uid] || m.notify === 'off') continue;
     if (channel?.private && !isMod(uid)) continue;
     // Rally alerts and mentions get through even in muted or left chats.
-    const pinged = msg.everyone || msg.mentions?.[uid] || msg.rally;
+    const pinged = msg.everyone || msg.mentions?.[uid] || msg.rally || (ranks?.[uid] && msg.ranks?.[ranks[uid]]);
     if ((muted?.[uid]?.[ch] || left?.[uid]?.[ch]) && !pinged) continue;
+    // Do Not Disturb: nothing but rally alerts.
+    if (isDnd(status?.[uid]) && !msg.rally) continue;
     targets.push(uid);
   }
   if (msg.rally) {
@@ -218,16 +221,18 @@ async function notify(env, user, body, ctx) {
 }
 
 const UID_RE = /^[A-Za-z0-9]{10,128}$/;
+const isDnd = st => st?.s === 'dnd' && (st.until || 0) > Date.now();
 const pairOf = (a, b) => [a, b].sort().join('_');
 
 async function notifyDm(env, db, user, other, id) {
   if (!UID_RE.test(other) || !/^[\w-]{1,40}$/.test(id) || other === user.uid) throw new HttpError(400, 'Bad request.');
   const pair = pairOf(user.uid, other);
-  const [msg, done, member, ban, pushes] = await Promise.all([
-    db.get(`k5chat/dm/${pair}/msgs/${id}`), db.get(`k5chat/notified/${id}`), db.get(`k5chat/members/${other}`), db.get(`k5chat/bans/${other}`), db.get(`k5chat/push/${other}`)
+  const [msg, done, member, ban, pushes, status] = await Promise.all([
+    db.get(`k5chat/dm/${pair}/msgs/${id}`), db.get(`k5chat/notified/${id}`), db.get(`k5chat/members/${other}`), db.get(`k5chat/bans/${other}`), db.get(`k5chat/push/${other}`),
+    db.get(`k5chat/status/${other}`)
   ]);
   if (!msg || msg.uid !== user.uid) throw new HttpError(404, 'Message not found.');
-  if (done || Date.now() - (msg.ts || 0) > 5 * 60 * 1000 || !member || ban || member.notify === 'off' || !pushes) return { sent: 0 };
+  if (done || Date.now() - (msg.ts || 0) > 5 * 60 * 1000 || !member || ban || member.notify === 'off' || !pushes || isDnd(status)) return { sent: 0 };
   await db.put(`k5chat/notified/${id}`, Date.now());
   const text = msg.text.length > 140 ? msg.text.slice(0, 137) + '…' : msg.text;
   return send(env, db, [other], { [other]: pushes }, { title: `💬 ${msg.name}`, body: text, url: `/#/c/dm:${user.uid}`, tag: `dm-${user.uid}` });

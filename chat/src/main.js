@@ -68,7 +68,7 @@ const S = {
   latest: {}, lastSeen: JSON.parse(localStorage.getItem('k5chat.seen') || '{}'),
   route: { tab: 'c' }, ch: null, msgs: [], reacts: {}, pins: {}, tr: {}, orig: new Set(),
   reply: null, mentionPick: {}, unsubs: [], chUnsubs: [], wantScroll: null, autoTr: localStorage.getItem('k5chat.autoTr') !== 'off',
-  typing: {}, typingSeen: {}, ranks: {}, roomAccess: {}, chmute: {}, left: {}, votes: {}, friends: {}, dmIndex: {}, homeTab: 'msgs'
+  typing: {}, typingSeen: {}, ranks: {}, roomAccess: {}, chmute: {}, left: {}, votes: {}, friends: {}, dmIndex: {}, homeTab: 'msgs', welcome: {}, status: {}
 };
 // Direct messages live under k5chat/dm/<uidA_uidB>; in the app a DM is the "channel" dm:<other uid>.
 const isDM = id => typeof id === 'string' && id.startsWith('dm:');
@@ -109,6 +109,17 @@ const sortedChannels = () => allChannels().filter(([id]) => !S.left[id] || S.ch 
 const badge = uid => (S.roles[uid] === 'king' ? '<span class="badge king" title="King">👑</span>' : S.roles[uid] === 'mod' ? '<span class="badge mod" title="Moderator">🛡️</span>' : '')
   + (S.ranks[uid] ? `<span class="rank r${S.ranks[uid].slice(1)}" title="Rank ${S.ranks[uid]}">${S.ranks[uid]}</span>` : '');
 const isOnline = uid => (S.online[uid]?.ts || 0) > Date.now() - 10 * 60 * 1000;
+// Status (Discord style): online / idle / do not disturb, plus an optional "what I'm doing" line. Resets at midnight.
+const endOfDay = () => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); };
+const stOf = uid => { const st = S.status[uid]; return st && st.until > Date.now() ? st : null; };
+const presence = uid => !isOnline(uid) ? '' : ({ idle: 'idle', dnd: 'dnd' })[stOf(uid)?.s] || 'on';
+const dot = uid => `<span class="on-dot ${presence(uid)}"></span>`;
+const PRESENCE = { online: ['🟢', 'Online', 'Shows you are around'], idle: ['🌙', 'Idle', 'Shows you are away for a bit'], dnd: ['⛔', 'Do Not Disturb', 'No notifications, except rally alerts'] };
+const presenceText = uid => { const p = presence(uid); return p ? PRESENCE[p === 'on' ? 'online' : p][1] : 'Offline'; };
+const STATUS_PRESETS = ['⚔️ Ready for rally', '🛡️ Shielded', '🌾 Gathering', '🔨 Building', '💤 Sleeping'];
+const statusLine = uid => stOf(uid)?.text ? `<span class="st-text">${esc(stOf(uid).text)}</span>` : '';
+// Name color follows the rank, like Discord role colors.
+const nameCls = uid => S.roles[uid] === 'king' ? 'nc-king' : S.ranks[uid] ? `nc-r${S.ranks[uid].slice(1)}` : '';
 
 // ---------- boot ----------
 let installPrompt = null;
@@ -315,6 +326,8 @@ function startApp() {
   listen(`k5chat/left/${uid}`, 'left', update);
   listen(`k5chat/friends/${uid}`, 'friends', update);
   listen(`k5chat/dmIndex/${uid}`, 'dmIndex', update);
+  listen('k5chat/status', 'status', update);
+  listen('k5chat/welcome', 'welcome', () => { update(); setTimeout(showWelcomeOnce, 400); });
   // Live countdowns (events, rallies) tick every second without re-rendering.
   const ticker = setInterval(() => $$('[data-count]').forEach(el => { const at = Number(el.dataset.count); el.textContent = el.dataset.rally ? (at - Date.now() > 0 ? `in ${countdown(at)}` : 'NOW!') : countdown(at); }), 1000);
   S.unsubs.push(() => clearInterval(ticker));
@@ -342,6 +355,7 @@ function startApp() {
 // Asks once per device to turn on notifications (the browser needs a tap before it may show its own prompt).
 function askPushOnce() {
   if (!S.me || localStorage.getItem('k5chat.askedPush') || push.isOn() || push.blocked() || !S.cfg.push) return;
+  if ($('.sheet-wrap')) { setTimeout(askPushOnce, 4000); return; }
   const iosBrowser = push.isIOS() && !push.isStandalone();
   if (!push.supported() && !iosBrowser) return;
   localStorage.setItem('k5chat.askedPush', '1');
@@ -419,6 +433,7 @@ function renderSide() {
   if (!side) return;
   side.innerHTML = `<div class="side-brand"><span class="side-logo">${shieldSvg()}</span><div><b>Kingdom 500</b><small>Viking Rise</small></div></div>
     <div class="side-scroll">
+      ${S.welcome?.text || isKing() ? '<button class="side-item ch link-like" data-rules><span class="ico">📜</span><span class="nm">Welcome & rules</span></button>' : ''}
       <a class="side-item ch ${S.route.tab === 'dm' || isDM(S.ch) ? 'on' : ''}" href="#/dm"><span class="ico">🏠</span><span class="nm">Friends & messages</span>${dmUnread() + friendRequests() ? `<span class="count">${dmUnread() + friendRequests()}</span>` : ''}</a>
       <div class="side-h">Channels ${isKing() ? '<button class="mini" data-newch title="New channel" aria-label="New channel">＋</button>' : ''}</div>
       ${channelListHtml()}
@@ -432,9 +447,10 @@ function renderSide() {
       <a class="side-item ${S.route.tab === 'events' ? 'on' : ''}" href="#/events"><span class="ico">📅</span><span>Events</span>${upcomingCount() ? `<span class="count">${upcomingCount()}</span>` : ''}</a>
       <a class="side-item ${S.route.tab === 'members' ? 'on' : ''}" href="#/members"><span class="ico">👥</span><span>Members</span><span class="count dim">${onlineCount()}</span></a>
     </div>
-    <a class="side-me ${S.route.tab === 'me' ? 'on' : ''}" href="#/me">${avatar(S.me?.name, S.user?.uid)}<div><b>${esc(S.me?.name)} ${badge(S.user?.uid)}</b><small>${langName(S.me?.lang)} · Settings</small></div></a>`;
+    <a class="side-me ${S.route.tab === 'me' ? 'on' : ''}" href="#/me"><span class="av-wrap">${avatar(S.me?.name, S.user?.uid)}${dot(S.user?.uid)}</span><div><b>${esc(S.me?.name)} ${badge(S.user?.uid)}</b><small>${stOf(S.user?.uid)?.text ? esc(stOf(S.user.uid).text) : `${presenceText(S.user?.uid)} · Settings`}</small></div></a>`;
   $('[data-newch]', side)?.addEventListener('click', channelForm);
   $('[data-browse]', side)?.addEventListener('click', browseLeft);
+  $('[data-rules]', side)?.addEventListener('click', welcomeSheet);
 }
 
 function channelListHtml() {
@@ -585,7 +601,8 @@ const channelOnline = id => {
 
 // ---------- channel circles (swipe from the left on phones) ----------
 function railHtml() {
-  return sortedChannels().map(([id, c]) => `<a class="rail-ch ${S.ch === id ? 'on' : ''} ${unread(id) ? 'unread' : ''}" href="#/c/${id}" title="${esc(c.name)}">
+  return (S.welcome?.text || isKing() ? '<button class="rail-ch add" data-rules title="Welcome & rules"><span class="circ">📜</span><span class="lbl">Rules</span></button>' : '')
+    + sortedChannels().map(([id, c]) => `<a class="rail-ch ${S.ch === id ? 'on' : ''} ${unread(id) ? 'unread' : ''}" href="#/c/${id}" title="${esc(c.name)}">
       <span class="circ">${esc(c.icon || '#')}${c.private ? '<span class="lk">🔒</span>' : ''}</span><span class="lbl">${esc(c.name)}</span></a>`).join('')
     + (allChannels().some(([id]) => S.left[id]) ? '<button class="rail-ch add" data-browse title="Channels you left"><span class="circ">🧭</span><span class="lbl">Rejoin</span></button>' : '')
     + (isKing() ? '<button class="rail-ch add" data-newch title="New channel"><span class="circ">＋</span><span class="lbl">New</span></button>' : '');
@@ -599,6 +616,7 @@ function openRail() {
     if (e.target === wrap) return closeRail();
     if (e.target.closest('[data-newch]')) { closeRail(); channelForm(); return; }
     if (e.target.closest('[data-browse]')) { closeRail(); browseLeft(); return; }
+    if (e.target.closest('[data-rules]')) { closeRail(); welcomeSheet(); return; }
     if (e.target.closest('a.rail-ch')) setTimeout(closeRail, 0);
   });
   let sx = null;
@@ -643,11 +661,106 @@ function chatView(full) {
     if (Object.keys(S.channels).length) $('#view').innerHTML = `<header class="top"><a class="back" href="#/c">‹</a><h1>Channel not found</h1></header>`;
     return;
   }
-  if (!full && $('#msgs')) { renderChatHead(); renderBanner(); renderComposerState(); renderMsgs(); return; }
-  $('#view').innerHTML = `<header class="top chat-top"></header><div class="banner-slot"></div>
+  if (!full && $('#msgs')) { renderChatHead(); renderNote(); renderBanner(); renderComposerState(); renderMsgs(); return; }
+  $('#view').innerHTML = `<header class="top chat-top"></header><div class="note-slot"></div><div class="banner-slot"></div>
     <div class="msgs scroll" id="msgs" aria-live="polite"></div>
     <div class="composer-wrap"></div>`;
-  renderChatHead(); renderBanner(); renderComposer(); renderMsgs();
+  renderChatHead(); renderNote(); renderBanner(); renderComposer(); renderMsgs();
+}
+
+// Pinned note (channel rules) at the top of a channel. Tap to read it all.
+function renderNote() {
+  const slot = $('.note-slot');
+  if (!slot) return;
+  const note = isDM(S.ch) ? '' : (S.channels[S.ch]?.note || '').trim();
+  if (slot.dataset.key === `${S.ch}:${note}`) return;
+  slot.dataset.key = `${S.ch}:${note}`;
+  slot.innerHTML = note ? `<button class="note-bar" data-note><span>📌</span><span class="nt">${esc(note.split('\n')[0])}</span><span class="chev">›</span></button>` : '';
+  $('[data-note]', slot)?.addEventListener('click', () => noteSheet(S.ch));
+}
+function noteSheet(id) {
+  const ch = S.channels[id];
+  if (!ch?.note) return;
+  const s = sheet(`<h2>📌 ${esc(ch.icon || '#')} ${esc(ch.name)}</h2><div class="welcome-text">${formatText(ch.note).replace(/\n/g, '<br>')}</div>
+    <div class="row">${isKing() ? '<button class="btn ghost" data-edit>✏️ Edit</button>' : ''}<button class="btn" data-close>Got it</button></div>`);
+  $('[data-edit]', s)?.addEventListener('click', () => noteForm(id));
+}
+function noteForm(id) {
+  const ch = S.channels[id];
+  const s = sheet(`<h2>📌 Pinned note for ${esc(ch.name)}</h2><form class="form">
+    <label><span>Rules or info for this channel</span><textarea name="note" rows="7" maxlength="1500" placeholder="e.g. Only rally calls here. Keep it short.">${esc(ch.note || '')}</textarea></label>
+    <p class="fine left">Shows as a bar at the top of the channel. Leave it empty to remove it.</p>
+    <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`);
+  $('form', s).onsubmit = async e => {
+    e.preventDefault();
+    const note = e.target.note.value.trim().slice(0, 1500);
+    try { await fb.set(ref(`k5chat/channels/${id}/note`), note || null); closeSheet(); toast(note ? 'Pinned note saved.' : 'Pinned note removed.'); } catch (err) { toast(err.message, true); }
+  };
+}
+
+// Welcome message and server rules: every player sees it once, and again each time the king changes it.
+function showWelcomeOnce() {
+  const w = S.welcome;
+  if (!w?.text || !S.me || localStorage.getItem('k5chat.welcomeSeen') === String(w.ts)) return;
+  if ($('.sheet-wrap')) { setTimeout(showWelcomeOnce, 4000); return; }
+  welcomeSheet();
+}
+function welcomeSheet() {
+  const w = S.welcome || {};
+  if (w.ts) localStorage.setItem('k5chat.welcomeSeen', String(w.ts));
+  const s = sheet(`<div class="welcome"><span class="welcome-logo">${shieldSvg()}</span><h2>${esc(w.title || 'Welcome to Kingdom 500!')}</h2>
+    ${w.text ? `<div class="welcome-text">${formatText(w.text).replace(/\n/g, '<br>')}</div>${w.by ? `<p class="fine">From ${esc(w.by)} · ${fmtWhen(w.ts)}</p>` : ''}` : '<p class="fine">No welcome message yet. Write one for new players.</p>'}</div>
+    <div class="row">${isKing() ? `<button class="btn ghost" data-edit>✏️ ${w.text ? 'Edit' : 'Write it'}</button>` : ''}<button class="btn" data-close>${w.text ? 'Got it!' : 'Close'}</button></div>`);
+  $('[data-edit]', s)?.addEventListener('click', welcomeForm);
+}
+function welcomeForm() {
+  const w = S.welcome || {};
+  const s = sheet(`<h2>📜 Welcome & rules</h2><form class="form">
+    <label><span>Title</span><input name="title" maxlength="60" value="${esc(w.title || 'Welcome to Kingdom 500!')}"></label>
+    <label><span>Message and rules</span><textarea name="text" rows="10" maxlength="3000" required placeholder="Write a hello and your rules, one per line.">${esc(w.text || '')}</textarea></label>
+    <p class="fine left">Every player sees this once when they open the app, and again each time you change it. They can read it any time from 📜.</p>
+    <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`);
+  $('form', s).onsubmit = async e => {
+    e.preventDefault();
+    const text = e.target.text.value.trim().slice(0, 3000);
+    if (!text) return;
+    try {
+      await fb.set(ref('k5chat/welcome'), { title: e.target.title.value.trim().slice(0, 60) || 'Welcome!', text, ts: fb.serverTimestamp(), by: S.me.name.slice(0, 24) });
+      closeSheet(); toast('Saved. Every player will see it next time they open the app.');
+    } catch (err) { toast(err.message, true); }
+  };
+}
+
+// Status: Online / Idle / Do Not Disturb and a "what I'm doing" line. Lasts until midnight.
+function statusSheet() {
+  const cur = stOf(S.user.uid);
+  const st = { s: cur?.s || 'online', text: cur?.text || '' };
+  const s = sheet(`<h2>Set your status</h2>
+    <div class="acts st-pres">${Object.entries(PRESENCE).map(([k, [e, l, d]]) => `<button class="act ${st.s === k ? 'on' : ''}" data-s="${k}">${e} ${l}<small>${d}</small></button>`).join('')}</div>
+    <h3 class="sec">What are you up to?</h3>
+    <div class="chips st-chips">${STATUS_PRESETS.map(p => `<button class="chip ${st.text === p ? 'on' : ''}" data-t="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+    <input class="search" maxlength="40" placeholder="Or type your own" value="${esc(st.text)}" data-own>
+    <p class="fine left">Your status clears itself at midnight.</p>
+    <div class="row"><button class="btn ghost" data-clear>Clear</button><button class="btn" data-save>Save</button></div>`);
+  const own = $('[data-own]', s);
+  $$('[data-s]', s).forEach(b => b.onclick = () => { st.s = b.dataset.s; $$('[data-s]', s).forEach(x => x.classList.toggle('on', x === b)); });
+  $$('[data-t]', s).forEach(b => b.onclick = () => {
+    st.text = st.text === b.dataset.t ? '' : b.dataset.t; own.value = st.text;
+    $$('[data-t]', s).forEach(x => x.classList.toggle('on', x.dataset.t === st.text));
+  });
+  own.oninput = () => { st.text = own.value; $$('[data-t]', s).forEach(x => x.classList.toggle('on', x.dataset.t === st.text)); };
+  const save = async val => {
+    try {
+      await fb.set(ref(`k5chat/status/${S.user.uid}`), val);
+      closeSheet(); if (S.route.tab === 'me') meView(true);
+      toast(val ? 'Status set until midnight.' : 'Status cleared.');
+    } catch (e) { toast(e.message, true); }
+  };
+  $('[data-clear]', s).onclick = () => save(null);
+  $('[data-save]', s).onclick = () => {
+    const text = st.text.trim().slice(0, 40);
+    save(st.s === 'online' && !text ? null : { s: st.s, ...(text ? { text } : {}), until: endOfDay() });
+  };
 }
 
 // Countdown to the next event (within a day) at the top of every chat.
@@ -668,7 +781,7 @@ function renderChatHead() {
   if (ch.dm) {
     const o = ch.other, typing = typingHtml();
     head.innerHTML = `<button class="rail-btn" data-rail aria-label="Channels">☰${sortedChannels().some(([id]) => unread(id)) || dmUnread() ? '<span class="dot"></span>' : ''}</button>
-      ${avatar(ch.name, o)}<div class="ch-head"><b>${esc(ch.name)} ${badge(o)}</b><small>${typing || (isOnline(o) ? '<span class="on-dot"></span> online' : 'offline')}</small></div>
+      ${avatar(ch.name, o)}<div class="ch-head"><b>${esc(ch.name)} ${badge(o)}</b><small>${typing || (isOnline(o) ? `<span class="on-dot ${presence(o)}"></span> ${presenceText(o)}${stOf(o)?.text ? ` · ${esc(stOf(o).text)}` : ''}` : 'offline')}</small></div>
       <a class="gear" href="#/dm" aria-label="All messages">🏠</a>`;
     $('[data-rail]', head)?.addEventListener('click', openRail);
     return;
@@ -703,6 +816,7 @@ function channelSettings(id) {
       <button class="act" data-a="mute">${muted ? '🔔 Unmute chat' : '🔕 Mute chat'}<small>${muted ? 'Get notifications from this chat again.' : 'No notifications from this chat, unless someone mentions you.'}</small></button>
       ${id !== 'announce' ? '<button class="act" data-a="leave">🚪 Leave chat<small>Hide it from your list. You can come back any time from 🧭.</small></button>' : ''}
       ${isKing() ? `<button class="act" data-a="who">👥 Who can chat here<small>${esc(accessText(ch))}</small></button>` : ''}
+      ${isKing() ? `<button class="act" data-a="note">📌 Pinned note<small>${ch.note ? 'Edit the rules or info at the top of this channel' : 'Add rules or info at the top of this channel'}</small></button>` : ''}
       ${isKing() && id !== 'general' ? '<button class="act danger" data-a="del">🗑️ Delete this channel</button>' : ''}
       <button class="act" data-close>Close</button></div>`);
   $$('[data-a]', s).forEach(b => b.onclick = async () => {
@@ -714,6 +828,7 @@ function channelSettings(id) {
         const next = allChannels().find(([cid]) => cid !== id && !S.left[cid])?.[0];
         location.hash = next ? `#/c/${next}` : '#/c';
       }
+      if (a === 'note') noteForm(id);
       if (a === 'who') accessEditor(`Who can chat in ${ch.name}?`, ch, async acc => {
         await fb.update(ref(`k5chat/channels/${id}`), { who: acc.who, ranks: acc.ranks, allow: acc.allow });
       });
@@ -788,6 +903,7 @@ function formatText(text) {
     const mine = esc(S.me?.name || '').toLowerCase();
     h = h.replace(re, (all, n) => `<span class="mention ${n.toLowerCase() === mine || n.toLowerCase() === 'everyone' ? 'me' : ''}">@${n}</span>`);
   }
+  h = h.replace(/(^|[\s(>])@(R[1-5])(?![\p{L}\p{N}_])/gu, (all, pre, r) => `${pre}<span class="mention role nc-r${r[1]} ${rankOf(S.user?.uid) === r ? 'me' : ''}">@${r}</span>`);
   return h;
 }
 
@@ -822,19 +938,20 @@ function renderMsgs() {
     const day = fmtDay(m.ts);
     if (!prev || fmtDay(prev.ts) !== day) html += `<div class="day"><span>${day}</span></div>`;
     const grouped = prev && prev.uid === m.uid && m.ts - prev.ts < 5 * 60000 && !m.reply && fmtDay(prev.ts) === day;
-    const mentioned = m.mentions?.[S.user.uid] || m.everyone;
+    const mentioned = m.mentions?.[S.user.uid] || m.everyone || (rankOf(S.user.uid) && m.ranks?.[rankOf(S.user.uid)]);
     const t = msgText(m);
     const reacts = Object.entries(S.reacts[m.id] || {}).filter(([k, v]) => REACTS[k] && v && Object.keys(v).length && !(m.rally && k === 'axe'));
     html += `<div class="msg-row ${grouped ? 'grouped' : ''} ${mentioned ? 'mentioned' : ''} ${m.uid === S.user.uid ? 'mine' : ''}" data-id="${m.id}">
       ${grouped ? `<span class="t-side">${fmtTime(m.ts)}</span>` : avatar(m.name, m.uid)}
       <div class="bubble">
-        ${grouped ? '' : `<div class="who"><b style="--h:${hue(m.uid)}">${esc(S.members[m.uid]?.name || m.name)}</b>${badge(m.uid)}<time>${fmtTime(m.ts)}</time>${S.pins[m.id] ? '<span class="pinned" title="Pinned">📌</span>' : ''}</div>`}
-        ${m.reply ? `<button class="quote" data-go="${esc(m.reply.id)}"><b>${esc(m.reply.name)}</b> ${esc(m.reply.text)}</button>` : ''}
-        ${m.gif ? gifHtml(m) : ''}${m.img ? photoHtml(m) : ''}${m.poll ? pollHtml(m) : ''}${m.rally ? rallyHtml(m) : ''}
-        ${(m.gif && m.text === GIF_TEXT) || (m.img && m.text === PHOTO_TEXT) || m.poll || m.rally ? '' : `<div class="text">${t.html}</div>${t.note ? `<div class="tr-note">${t.note}</div>` : ''}`}
+        ${grouped ? '' : `<div class="who"><b class="${nameCls(m.uid)}" style="--h:${hue(m.uid)}">${esc(S.members[m.uid]?.name || m.name)}</b>${badge(m.uid)}<time>${fmtTime(m.ts)}</time>${S.pins[m.id] ? '<span class="pinned" title="Pinned">📌</span>' : ''}</div>`}
+        ${m.reply ? quoteHtml(m.reply) : ''}
+        ${m.gif ? gifHtml(m) : ''}${m.img ? photoHtml(m) : ''}${m.poll ? pollHtml(m) : ''}${m.rally ? rallyHtml(m) : ''}${m.game ? gameHtml(m) : ''}
+        ${(m.gif && m.text === GIF_TEXT) || (m.img && m.text === PHOTO_TEXT) || m.poll || m.rally || m.game ? '' : `<div class="text">${t.html}</div>${t.note ? `<div class="tr-note">${t.note}</div>` : ''}`}
         ${reacts.length ? `<div class="reacts">${reacts.map(([k, v]) => `<button class="rx ${v[S.user.uid] ? 'on' : ''}" data-rx="${k}" data-mid="${m.id}">${REACTS[k]} ${Object.keys(v).length}</button>`).join('')}</div>` : ''}
       </div>
-      <button class="more" data-more="${m.id}" aria-label="Message options">⋯</button>
+      <span class="hover-acts">${canPost() ? `<button class="more" data-reply="${m.id}" aria-label="Reply" title="Reply">↩️</button>` : ''}<button class="more" data-more="${m.id}" aria-label="Message options" title="More">⋯</button></span>
+      <span class="swipe-ico" aria-hidden="true">↩️</span>
     </div>`;
     prev = m;
   }
@@ -869,10 +986,66 @@ function wireMsgs(box) {
     if (ph) return openPhoto(ph.dataset.photo);
     const more = e.target.closest('[data-more]');
     if (more) return msgMenu(more.dataset.more);
-    if (e.target.closest('a')) return;
-    const row = e.target.closest('.msg-row');
-    if (row && !wide() && !window.getSelection()?.toString()) msgMenu(row.dataset.id);
+    const rp = e.target.closest('[data-reply]');
+    if (rp) return startReply(rp.dataset.reply);
   });
+  // Discord on phones: hold a message for the menu, swipe it left to reply.
+  let t = null;
+  box.addEventListener('touchstart', e => {
+    const row = e.target.closest('.msg-row');
+    if (!row || e.touches.length !== 1 || e.target.closest('a, .poll, .rally')) { t = null; return; }
+    t = { row, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, mode: null };
+    t.timer = setTimeout(() => {
+      if (!t || t.mode) return;
+      t.mode = 'hold'; navigator.vibrate?.(15);
+      row.classList.add('held'); setTimeout(() => row.classList.remove('held'), 350);
+      msgMenu(row.dataset.id);
+    }, 450);
+  }, { passive: true });
+  box.addEventListener('touchmove', e => {
+    if (!t) return;
+    const dx = e.touches[0].clientX - t.x, dy = e.touches[0].clientY - t.y;
+    if (!t.mode) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      clearTimeout(t.timer);
+      t.mode = dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.5 && canPost() ? 'swipe' : 'scroll';
+    }
+    if (t.mode === 'swipe') {
+      e.preventDefault();
+      t.dx = Math.max(-90, Math.min(0, dx));
+      t.row.style.transform = `translateX(${t.dx}px)`;
+      t.row.classList.toggle('swipe-ready', t.dx <= -60);
+    }
+  }, { passive: false });
+  const end = () => {
+    if (!t) return;
+    clearTimeout(t.timer);
+    if (t.mode === 'swipe') {
+      const { row, dx } = t;
+      row.classList.add('snap'); row.style.transform = ''; row.classList.remove('swipe-ready');
+      setTimeout(() => row.classList.remove('snap'), 200);
+      if (dx <= -60) { navigator.vibrate?.(10); startReply(row.dataset.id); }
+    }
+    t = null;
+  };
+  box.addEventListener('touchend', end, { passive: true });
+  box.addEventListener('touchcancel', end, { passive: true });
+  box.addEventListener('contextmenu', e => {
+    const row = e.target.closest('.msg-row');
+    if (!row || e.target.closest('a')) return;
+    e.preventDefault();
+    if (!$('.sheet-wrap')) msgMenu(row.dataset.id);
+  });
+}
+
+function startReply(id) {
+  const m = S.msgs.find(x => x.id === id);
+  if (!m || !canPost()) return;
+  S.reply = { id, uid: m.uid, name: (S.members[m.uid]?.name || m.name).slice(0, 24), text: (m.text || '…').slice(0, 140) };
+  closeSheet(); renderComposerState(); $('#inp')?.focus();
+}
+function quoteHtml(r) {
+  return `<button class="quote" data-go="${esc(r.id)}"><span class="q-curve"></span>${avatar(r.name, r.uid || r.name, 'xs')}<b class="${r.uid ? nameCls(r.uid) : ''}" style="--h:${hue(r.uid || r.name)}">${esc(r.name)}</b><span class="q-t">${esc(r.text)}</span></button>`;
 }
 
 async function toggleReact(id, key) {
@@ -888,19 +1061,19 @@ function msgMenu(id) {
   const targetIsMod = ['mod', 'king'].includes(S.roles[m.uid]);
   const canModerate = mod && !mine && S.roles[m.uid] !== 'king' && (isKing() || !targetIsMod);
   const s = sheet(`<div class="rx-pick">${Object.entries(REACTS).map(([k, e]) => `<button data-rx="${k}" class="${S.reacts[id]?.[k]?.[S.user.uid] ? 'on' : ''}" aria-label="${k}">${e}</button>`).join('')}</div>
-    <div class="sheet-quote"><b>${esc(m.name)}</b> ${esc(m.text.slice(0, 140))}</div>
+    <div class="sheet-quote"><b class="${nameCls(m.uid)}">${esc(m.name)}</b> ${esc(m.text.slice(0, 140))}</div>
     <div class="acts">
       ${canPost() ? '<button class="act" data-a="reply">↩️ Reply</button>' : ''}
       <button class="act" data-a="copy">📋 Copy text</button>
       ${mod && !isDM(S.ch) ? `<button class="act" data-a="pin">${S.pins[id] ? '📌 Unpin' : '📌 Pin'}</button>` : ''}
-      ${mine || (mod && !isDM(S.ch)) ? '<button class="act danger" data-a="del">🗑️ Delete message</button>' : ''}
+      ${mine || (mod && !isDM(S.ch)) ? `<button class="act danger" data-a="del">🗑️ Delete message${!mine ? `<small>Delete ${esc(m.name)}'s message for everyone</small>` : ''}</button>` : ''}
       ${canModerate && !isDM(S.ch) ? `<button class="act" data-a="mute1">🔇 Mute ${esc(m.name)} for 1 hour</button><button class="act" data-a="mute24">🔇 Mute for 24 hours</button><button class="act danger" data-a="ban">⛔ Ban ${esc(m.name)}</button>` : ''}
     </div>`);
   $$('[data-rx]', s).forEach(b => b.onclick = () => { toggleReact(id, b.dataset.rx); closeSheet(); });
   $$('[data-a]', s).forEach(b => b.onclick = async () => {
     const a = b.dataset.a;
     try {
-      if (a === 'reply') { S.reply = { id, name: m.name, text: m.text.slice(0, 140) }; closeSheet(); renderComposerState(); $('#inp')?.focus(); return; }
+      if (a === 'reply') { startReply(id); return; }
       if (a === 'copy') { await navigator.clipboard.writeText(m.text); toast('Copied'); closeSheet(); return; }
       if (a === 'pin') {
         await fb.set(ref(`k5chat/pins/${S.ch}/${id}`), S.pins[id] ? null : { name: m.name, text: m.text, ts: Date.now(), by: S.me.name });
@@ -947,6 +1120,8 @@ function renderComposer() {
     const text = inp.value.trim();
     if (!text) return;
     inp.value = ''; grow(); $('.suggest', wrap).hidden = true; typingStop();
+    if (/^\/(roll|dice)$/i.test(text)) { await playGame('dice'); inp.focus(); return; }
+    if (/^\/(flip|coin)$/i.test(text)) { await playGame('coin'); inp.focus(); return; }
     await sendMessage(text);
     inp.focus();
   };
@@ -966,7 +1141,7 @@ function renderComposerState() {
   if (inp) inp.placeholder = `Message ${ch ? ch.name : ''}`;
   if (S.reply && !blocked) {
     bar.hidden = false;
-    bar.innerHTML = `<span>↩️ Replying to <b>${esc(S.reply.name)}</b>: ${esc(S.reply.text.slice(0, 80))}</span><button class="mini" aria-label="Cancel reply">✕</button>`;
+    bar.innerHTML = `<span>Replying to <b class="${S.reply.uid ? nameCls(S.reply.uid) : ''}">${esc(S.reply.name)}</b> <i>${esc(S.reply.text.slice(0, 80))}</i></span><button class="mini" aria-label="Cancel reply">✕</button>`;
     $('button', bar).onclick = () => { S.reply = null; renderComposerState(); };
   } else bar.hidden = true;
 }
@@ -978,13 +1153,14 @@ function suggestMentions(inp) {
   if (!m) { box.hidden = true; return; }
   const q = m[1].toLowerCase();
   const list = Object.entries(S.members).filter(([uid, mm]) => uid !== S.user.uid && mm.name.toLowerCase().startsWith(q)).slice(0, 6);
-  if (isMod() && 'everyone'.startsWith(q)) list.unshift(['everyone', { name: 'everyone' }]);
+  if (canRally() && !isDM(S.ch) && q.startsWith('r')) RANKS.filter(r => r.toLowerCase().startsWith(q)).reverse().forEach(r => list.unshift([`rank:${r}`, { name: r }]));
+  if (isMod() && !isDM(S.ch) && 'everyone'.startsWith(q)) list.unshift(['everyone', { name: 'everyone' }]);
   if (!list.length) { box.hidden = true; return; }
   box.hidden = false;
-  box.innerHTML = list.map(([uid, mm], i) => `<button type="button" class="${i ? '' : 'on'}" data-uid="${uid}">${uid === 'everyone' ? '📣' : avatar(mm.name, uid, 'xs')} ${esc(mm.name)}${uid === 'everyone' ? ' <small>notifies all</small>' : ''}</button>`).join('');
+  box.innerHTML = list.map(([uid, mm], i) => `<button type="button" class="${i ? '' : 'on'}" data-uid="${uid}">${uid === 'everyone' ? '📣' : uid.startsWith('rank:') ? '🏷️' : avatar(mm.name, uid, 'xs')} <span class="${uid.startsWith('rank:') ? `nc-r${mm.name[1]}` : nameCls(uid)}">${esc(mm.name)}</span>${uid === 'everyone' ? ' <small>notifies all</small>' : uid.startsWith('rank:') ? ` <small>notifies every ${mm.name}</small>` : ''}</button>`).join('');
   $$('button', box).forEach(b => b.onmousedown = b.onclick = e => {
     e.preventDefault();
-    const name = b.dataset.uid === 'everyone' ? 'everyone' : S.members[b.dataset.uid].name;
+    const name = b.dataset.uid === 'everyone' ? 'everyone' : b.dataset.uid.startsWith('rank:') ? b.dataset.uid.slice(5) : S.members[b.dataset.uid].name;
     const start = before.length - m[0].length;
     inp.value = `${inp.value.slice(0, start)}@${name} ${inp.value.slice(inp.selectionStart)}`;
     const pos = start + name.length + 2;
@@ -1003,6 +1179,8 @@ async function sendMessage(text, gif, img, extra = {}) {
     if (at >= 0 && !/[\p{L}\p{N}_]/u.test(lower.charAt(at + n.length)) && uid !== S.user.uid) mentions[uid] = true;
   }
   if (isMod() && !dm && /@everyone\b/i.test(text)) everyone = true;
+  const ranks = {};
+  if (!dm && canRally()) for (const r of RANKS) if (new RegExp(`@${r}(?![\\p{L}\\p{N}_])`, 'u').test(text)) ranks[r] = true;
   if (S.reply && S.msgs.find(x => x.id === S.reply.id)?.uid !== S.user.uid) {
     const ru = S.msgs.find(x => x.id === S.reply.id)?.uid;
     if (ru) mentions[ru] = true;
@@ -1013,6 +1191,8 @@ async function sendMessage(text, gif, img, extra = {}) {
   if (extra.poll && !dm) msg.poll = extra.poll;
   if (extra.rally && !dm) msg.rally = extra.rally;
   if (everyone) msg.everyone = true;
+  if (Object.keys(ranks).length) msg.ranks = ranks;
+  if (extra.game) msg.game = extra.game;
   if (gif) msg.gif = { url: gif.url, w: gif.w, h: gif.h };
   if (img) msg.img = { id: img.id, w: img.w, h: img.h };
   S.reply = null; renderComposerState();
@@ -1089,6 +1269,8 @@ function plusMenu(file) {
     ${S.cfg.photos ? '<button class="act" data-p="photo">📷 Photo<small>Send a picture from your phone</small></button>' : ''}
     ${S.cfg.gifs ? '<button class="act" data-p="gif">🎞️ GIF<small>Search GIPHY</small></button>' : ''}
     ${!dm ? '<button class="act" data-p="poll">📊 Poll<small>Ask a question, everyone votes</small></button>' : ''}
+    <button class="act" data-p="dice">🎲 Roll a dice<small>Or type /roll</small></button>
+    <button class="act" data-p="coin">🪙 Flip a coin<small>Or type /flip</small></button>
     ${!dm && canRally() ? '<button class="act rally-act" data-p="rally">⚔️ Rally alert<small>Urgent ping to every player, even muted ones</small></button>' : ''}
     <button class="act" data-close>Cancel</button></div>`);
   $$('[data-p]', s).forEach(b => b.onclick = () => {
@@ -1097,7 +1279,24 @@ function plusMenu(file) {
     if (what === 'gif') gifPicker();
     if (what === 'poll') pollForm();
     if (what === 'rally') rallyForm();
+    if (what === 'dice' || what === 'coin') playGame(what);
   });
+}
+
+// Dice roll and coin flip: the result is picked once, on the roller's phone, and saved in the message.
+const DIE = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+function playGame(k) {
+  if (!canPost()) return;
+  const n = crypto.getRandomValues(new Uint32Array(1))[0];
+  const game = k === 'dice' ? { k, v: (n % 6) + 1 } : { k, v: n % 2 ? 'heads' : 'tails' };
+  const text = k === 'dice' ? `🎲 rolled a ${game.v}` : `🪙 flipped ${game.v === 'heads' ? 'Heads' : 'Tails'}`;
+  return sendMessage(text, null, null, { game });
+}
+function gameHtml(m) {
+  const g = m.game, fresh = Date.now() - m.ts < 2500 ? 'fresh' : '';
+  if (g.k === 'dice' && g.v >= 1 && g.v <= 6) return `<div class="game ${fresh}"><span class="die">${DIE[g.v - 1]}</span><span><small>🎲 Dice roll</small><b>${g.v}</b></span></div>`;
+  if (g.k === 'coin') return `<div class="game coin ${fresh}"><span class="coin-face ${g.v}">${g.v === 'heads' ? '👑' : '🪓'}</span><span><small>🪙 Coin flip</small><b>${g.v === 'heads' ? 'Heads' : 'Tails'}</b></span></div>`;
+  return '';
 }
 
 function pollForm() {
@@ -1184,7 +1383,7 @@ async function dropFriend(uid) {
 function homeView() {
   const t = S.homeTab, me = S.user.uid;
   const people = (filter) => Object.entries(S.members).filter(([uid]) => uid !== me && filter(uid));
-  const row = (uid, m, right, sub) => `<li><div class="mrow"><a class="mrow-main" href="#/c/dm:${uid}"><span class="av-wrap">${avatar(m.name, uid)}<span class="on-dot ${isOnline(uid) ? 'on' : ''}"></span></span><span class="mn"><b>${esc(m.name)} ${badge(uid)}</b><small>${sub}</small></span></a>${right}</div></li>`;
+  const row = (uid, m, right, sub) => `<li><div class="mrow"><a class="mrow-main" href="#/c/dm:${uid}"><span class="av-wrap">${avatar(m.name, uid)}${dot(uid)}</span><span class="mn"><b>${esc(m.name)} ${badge(uid)}</b><small>${sub}</small></span></a>${right}</div></li>`;
   let body = '';
   if (t === 'msgs') {
     const list = Object.entries(S.dmIndex).filter(([o]) => S.members[o]).sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0));
@@ -1410,8 +1609,8 @@ function membersView() {
   $('#view').innerHTML = `<header class="top"><h1>Members <small>${Object.keys(S.members).length} · ${onlineCount()} online</small></h1></header>
     <div class="scroll pad">
       <input id="mq" class="search" type="search" placeholder="Search players" value="${esc(S.memberQ || '')}">
-      <ul class="members">${list.map(([uid, m], i) => `${i === 0 || group(list[i - 1][0]) !== group(uid) ? `<li class="grp">${esc(group(uid))} — ${list.filter(([u]) => group(u) === group(uid)).length}</li>` : ''}<li><button data-mem="${uid}">${avatar(m.name, uid)}<span class="on-dot ${isOnline(uid) ? 'on' : ''}"></span>
-        <span class="mn"><b>${esc(m.name)} ${badge(uid)}</b><small>${S.roles[uid] === 'king' ? 'King' : S.roles[uid] === 'mod' ? 'Moderator' : 'Member'} · ${langName(m.lang)}${mutedUntil(uid) ? ' · 🔇 muted' : ''}</small></span></button></li>`).join('')}</ul>
+      <ul class="members">${list.map(([uid, m], i) => `${i === 0 || group(list[i - 1][0]) !== group(uid) ? `<li class="grp">${esc(group(uid))} — ${list.filter(([u]) => group(u) === group(uid)).length}</li>` : ''}<li><button data-mem="${uid}">${avatar(m.name, uid)}${dot(uid)}
+        <span class="mn"><b><span class="${nameCls(uid)}">${esc(m.name)}</span> ${badge(uid)}</b><small>${stOf(uid)?.text ? statusLine(uid) : `${S.roles[uid] === 'king' ? 'King' : S.roles[uid] === 'mod' ? 'Moderator' : 'Member'} · ${langName(m.lang)}`}${mutedUntil(uid) ? ' · 🔇 muted' : ''}</small></span></button></li>`).join('')}</ul>
       ${isMod() && banned.length ? `<h3 class="sec">Banned</h3><ul class="members">${banned.map(([uid, b]) => `<li><button data-unban="${uid}">${avatar(b.name || '?', uid)}<span class="mn"><b>${esc(b.name || uid.slice(0, 6))}</b><small>Tap to unban</small></span></button></li>`).join('')}</ul>` : ''}
     </div>`;
   const mq = $('#mq');
@@ -1428,7 +1627,7 @@ function memberSheet(uid) {
   if (!m) return;
   const me = uid === S.user.uid, role = S.roles[uid];
   const canMod = isMod() && !me && role !== 'king' && (isKing() || role !== 'mod');
-  const s = sheet(`<div class="prof">${avatar(m.name, uid, 'lg')}<div><h2>${esc(m.name)} ${badge(uid)}</h2><p>${role === 'king' ? 'King' : role === 'mod' ? 'Moderator' : 'Member'}${S.ranks[uid] ? ` · ${S.ranks[uid]}` : ''} · ${langName(m.lang)} · ${isOnline(uid) ? '🟢 online' : 'offline'}</p></div></div>
+  const s = sheet(`<div class="prof">${avatar(m.name, uid, 'lg')}<div><h2 class="${nameCls(uid)}">${esc(m.name)} ${badge(uid)}</h2><p>${role === 'king' ? 'King' : role === 'mod' ? 'Moderator' : 'Member'}${S.ranks[uid] ? ` · ${S.ranks[uid]}` : ''} · ${langName(m.lang)} · <span class="pres">${dot(uid)} ${presenceText(uid)}</span></p>${stOf(uid)?.text ? `<p class="st-big">${esc(stOf(uid).text)}</p>` : ''}</div></div>
     <div class="acts">
       ${!me ? `<a class="act" href="#/c/dm:${uid}">💬 Send a message</a>
         ${friendState(uid) === 'yes' ? '<button class="act" data-f="drop">👥 Friends ✓ (tap to remove)</button>' : friendState(uid) === 'sent' ? '<button class="act" data-f="drop">⏳ Request sent (tap to cancel)</button>' : friendState(uid) === 'got' ? '<button class="act" data-f="acc">✅ Accept friend request</button>' : '<button class="act" data-f="add">➕ Add friend</button>'}` : ''}
@@ -1468,7 +1667,8 @@ function meView(full) {
   const pushOn = push.isOn();
   $('#view').innerHTML = `<header class="top" data-me><h1>Me</h1></header>
     <div class="scroll pad">
-      <section class="panel prof">${avatar(S.me.name, S.user.uid, 'lg')}<div><h2>${esc(S.me.name)} ${badge(S.user.uid)}</h2><p>${esc(S.user.email || '')}</p></div></section>
+      <section class="panel prof"><span class="av-wrap lg">${avatar(S.me.name, S.user.uid, 'lg')}${dot(S.user.uid)}</span><div><h2 class="${nameCls(S.user.uid)}">${esc(S.me.name)} ${badge(S.user.uid)}</h2><p>${esc(S.user.email || '')}</p></div></section>
+      <section class="panel"><button class="status-btn" data-status><span>${PRESENCE[stOf(S.user.uid)?.s || 'online'][0]}</span><span class="mn"><b>${stOf(S.user.uid)?.text ? esc(stOf(S.user.uid).text) : PRESENCE[stOf(S.user.uid)?.s || 'online'][1]}</b><small>Tap to set your status${stOf(S.user.uid) ? ' · resets at midnight' : ''}</small></span><span class="chev">›</span></button></section>
       <section class="panel form">
         <h3>Profile</h3>
         <label><span>In-game name</span><input name="name" maxlength="24" value="${esc(S.me.name)}"></label>
@@ -1491,6 +1691,7 @@ function meView(full) {
       </section>
     </div>`;
   const v = $('#view');
+  $('[data-status]', v).onclick = statusSheet;
   $('[data-save]', v).onclick = async () => {
     const name = $('[name=name]', v).value.trim().slice(0, 24);
     if (!name) { toast('Type a name.', true); return; }
