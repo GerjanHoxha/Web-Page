@@ -49,13 +49,17 @@ function sameOrigin(request) {
   return !origin || origin === new URL(request.url).origin;
 }
 
+// Trim pasted keys: a stray space or line break from copy-paste breaks them.
+const key = (env, name) => (typeof env[name] === 'string' ? env[name].trim() : '') || '';
+
 function config(env) {
   return json({
-    voice: Boolean(env.AGORA_APP_ID),
+    voice: Boolean(key(env, 'AGORA_APP_ID')),
+    voiceSecure: Boolean(key(env, 'AGORA_APP_CERTIFICATE')),
     push: Boolean(env.FCM_VAPID_KEY && serviceAccount(env)),
     translate: Boolean(serviceAccount(env) && (env.AI || env.DEEPL_KEY)),
     server: Boolean(serviceAccount(env)),
-    vapidKey: env.FCM_VAPID_KEY || null,
+    vapidKey: key(env, 'FCM_VAPID_KEY') || null,
     rooms: VOICE_ROOMS
   }, 200, { 'Cache-Control': 'public, max-age=60' });
 }
@@ -73,17 +77,18 @@ const canRead = (channel, me) => channel && (!channel.private || me.isMod);
 
 // ---- voice ----
 async function voiceToken(env, user, { room }) {
-  if (!env.AGORA_APP_ID) throw new HttpError(503, 'Voice is not set up yet.');
+  const appId = key(env, 'AGORA_APP_ID'), appCertificate = key(env, 'AGORA_APP_CERTIFICATE');
+  if (!appId) throw new HttpError(503, 'Voice is not set up yet.');
   const spec = VOICE_ROOMS[room];
   if (!spec) throw new HttpError(400, 'Unknown voice room.');
   const me = await memberInfo(database(env), user.uid, env);
   if (spec.mods && !me.isMod) throw new HttpError(403, 'This room is for the council only.');
   const uid = agoraUid(user.uid);
   const channel = `k500-${room}`;
-  const token = env.AGORA_APP_CERTIFICATE
-    ? await buildRtcToken({ appId: env.AGORA_APP_ID, appCertificate: env.AGORA_APP_CERTIFICATE, channel, uid, expire: 4 * 3600 })
+  const token = appCertificate
+    ? await buildRtcToken({ appId, appCertificate, channel, uid, expire: 4 * 3600 })
     : null;
-  return { appId: env.AGORA_APP_ID, channel, uid, token };
+  return { appId, channel, uid, token };
 }
 
 // ---- notifications ----
