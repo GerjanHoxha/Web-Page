@@ -17,5 +17,7 @@
   // Secrets (set in the Cloudflare dashboard on this Worker, never here): FIREBASE_SERVICE_ACCOUNT,
   // AGORA_APP_ID, AGORA_APP_CERTIFICATE, FCM_VAPID_KEY, optional DEEPL_KEY. See CHAT_APP_SETUP.md.
   "ai": { "binding": "AI" },
+  // Chat photos (compressed on the phone). No id: Cloudflare creates the namespace on the first deploy.
+  "kv_namespaces": [{ "binding": "PHOTOS" }],
   "triggers": { "crons": ["* * * * *"] }
 }

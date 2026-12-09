@@ -71,6 +71,7 @@ const S = {
   typing: {}, typingSeen: {}
 };
 const GIF_TEXT = '🎞️ GIF';
+const PHOTO_TEXT = '📷 Photo';
 const myRole = () => S.roles[S.user?.uid] || '';
 const isMod = (uid = S.user?.uid) => ['mod', 'king'].includes(S.roles[uid]);
 const isKing = () => myRole() === 'king';
@@ -91,7 +92,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 
 loading('Opening the gates…');
 ready.then(() => {
-  serverConfig().then(cfg => { S.cfg = cfg; if (S.me) update(); });
+  serverConfig().then(cfg => { S.cfg = cfg; if (S.me) { update(); setTimeout(askPushOnce, 1500); } });
   fb.onAuthStateChanged(fb.auth, user => {
     if (user && user.isAnonymous) { fb.signOut(fb.auth); return; }
     if (S.signingUp) return; // the sign-up form continues once the name is saved
@@ -223,7 +224,7 @@ function joinScreen(note = '') {
         try { await fb.set(ref(`rosterJoinKeys/${uid}`), code); }
         catch { return joinScreen('That kingdom code is wrong.'); }
       }
-      await fb.set(ref(`k5chat/members/${uid}`), { name: n, lang: form.lang.value, ts: Date.now(), notify: 'mentions' });
+      await fb.set(ref(`k5chat/members/${uid}`), { name: n, lang: form.lang.value, ts: Date.now(), notify: 'all' });
       if (n !== S.user.displayName) fb.updateProfile(S.user, { displayName: n }).catch(() => {});
       localStorage.removeItem('k5chat.signupLang');
       enter();
@@ -295,8 +296,30 @@ function startApp() {
   S.unsubs.push(() => clearInterval(tick));
 
   push.refresh(uid);
+  setTimeout(askPushOnce, 1500);
   if (!startApp.wired) { window.addEventListener('hashchange', () => S.me && route()); startApp.wired = true; }
   route();
+}
+
+// Asks once per device to turn on notifications (the browser needs a tap before it may show its own prompt).
+function askPushOnce() {
+  if (!S.me || localStorage.getItem('k5chat.askedPush') || push.isOn() || push.blocked() || !S.cfg.push) return;
+  const iosBrowser = push.isIOS() && !push.isStandalone();
+  if (!push.supported() && !iosBrowser) return;
+  localStorage.setItem('k5chat.askedPush', '1');
+  const s = sheet(iosBrowser
+    ? `<h2>🔔 Get notifications</h2><p class="fine left">On iPhone, notifications work once the app is on your Home Screen: tap <b>Share</b> ⬆️, then <b>Add to Home Screen</b>, and open K500 Chat from the new icon.</p>
+       <div class="row"><button class="btn" data-close>OK</button></div>`
+    : `<h2>🔔 Turn on notifications?</h2><p class="fine left">Get a notification on this ${wide() ? 'computer' : 'phone'} for new messages, mentions and kingdom events, even when the app is closed.</p>
+       <div class="row"><button class="btn ghost" data-close>Not now</button><button class="btn" data-yes>Turn on</button></div>`);
+  $('[data-yes]', s)?.addEventListener('click', async e => {
+    e.currentTarget.disabled = true;
+    try {
+      await push.enable(S.user.uid);
+      if ((S.me.notify || 'all') !== 'off') await fb.update(ref(`k5chat/members/${S.user.uid}`), { notify: 'all' }).catch(() => {});
+      closeSheet(); toast('Notifications are on!');
+    } catch (err) { closeSheet(); toast(err.message, true); }
+  });
 }
 
 let seeding = false;
@@ -638,8 +661,14 @@ function msgText(m) {
   if (t === undefined && needsTr(m)) return { html: formatText(m.text), note: '<span class="tr-wait">🌐 Translating…</span>' };
   return { html: formatText(m.text), note: '' };
 }
-const needsTr = m => S.autoTr && S.cfg.translate && m.lang && S.me && m.lang !== S.me.lang && !(m.gif && m.text === GIF_TEXT);
+const needsTr = m => S.autoTr && S.cfg.translate && m.lang && S.me && m.lang !== S.me.lang && !(m.gif && m.text === GIF_TEXT) && !(m.img && m.text === PHOTO_TEXT);
 const GIF_OK = /^https:\/\/(media[0-9]?\.giphy\.com|i\.giphy\.com)\/[A-Za-z0-9_/.-]+\.(gif|webp)$/;
+function photoHtml(m) {
+  const p = m.img;
+  if (!p || !/^[A-Za-z0-9_-]{22}$/.test(p.id)) return '';
+  const w = Math.min(280, Number(p.w) || 280), h = Math.round(w * (Number(p.h) || 1) / (Number(p.w) || 1));
+  return `<button class="photo-btn" data-photo="${p.id}" aria-label="Open photo"><img class="photo" src="/api/chat/photo/${p.id}" width="${w}" height="${h}" style="aspect-ratio:${Number(p.w)}/${Number(p.h)}" alt="Photo" loading="lazy" decoding="async"></button>`;
+}
 function gifHtml(m) {
   const g = m.gif;
   if (!g || !GIF_OK.test(g.url)) return '';
@@ -664,8 +693,8 @@ function renderMsgs() {
       <div class="bubble">
         ${grouped ? '' : `<div class="who"><b style="--h:${hue(m.uid)}">${esc(S.members[m.uid]?.name || m.name)}</b>${badge(m.uid)}<time>${fmtTime(m.ts)}</time>${S.pins[m.id] ? '<span class="pinned" title="Pinned">📌</span>' : ''}</div>`}
         ${m.reply ? `<button class="quote" data-go="${esc(m.reply.id)}"><b>${esc(m.reply.name)}</b> ${esc(m.reply.text)}</button>` : ''}
-        ${m.gif ? gifHtml(m) : ''}
-        ${m.gif && m.text === GIF_TEXT ? '' : `<div class="text">${t.html}</div>${t.note ? `<div class="tr-note">${t.note}</div>` : ''}`}
+        ${m.gif ? gifHtml(m) : ''}${m.img ? photoHtml(m) : ''}
+        ${(m.gif && m.text === GIF_TEXT) || (m.img && m.text === PHOTO_TEXT) ? '' : `<div class="text">${t.html}</div>${t.note ? `<div class="tr-note">${t.note}</div>` : ''}`}
         ${reacts.length ? `<div class="reacts">${reacts.map(([k, v]) => `<button class="rx ${v[S.user.uid] ? 'on' : ''}" data-rx="${k}" data-mid="${m.id}">${REACTS[k]} ${Object.keys(v).length}</button>`).join('')}</div>` : ''}
       </div>
       <button class="more" data-more="${m.id}" aria-label="Message options">⋯</button>
@@ -695,6 +724,8 @@ function wireMsgs(box) {
     if (orig) { const id = orig.dataset.orig; S.orig.has(id) ? S.orig.delete(id) : S.orig.add(id); renderMsgs(); return; }
     const go = e.target.closest('[data-go]');
     if (go) { S.wantScroll = go.dataset.go; renderMsgs(); return; }
+    const ph = e.target.closest('[data-photo]');
+    if (ph) return openPhoto(ph.dataset.photo);
     const more = e.target.closest('[data-more]');
     if (more) return msgMenu(more.dataset.more);
     if (e.target.closest('a')) return;
@@ -751,13 +782,20 @@ function renderComposer() {
   const wrap = $('.composer-wrap');
   if (!wrap) return;
   wrap.innerHTML = `<div class="reply-bar" hidden></div><div class="suggest" hidden></div>
-    <form class="composer" autocomplete="off">${S.cfg.gifs ? '<button type="button" class="gif-btn" data-gif aria-label="Send a GIF">GIF</button>' : ''}<textarea id="inp" rows="1" maxlength="1000" placeholder="Message" enterkeyhint="send" autocapitalize="sentences" autocorrect="on" spellcheck="true"></textarea><button class="send" aria-label="Send">➤</button></form>
+    <form class="composer" autocomplete="off">${S.cfg.photos ? '<button type="button" class="gif-btn ph" data-pic aria-label="Send a photo">📷</button><input type="file" accept="image/*" data-file hidden>' : ''}${S.cfg.gifs ? '<button type="button" class="gif-btn" data-gif aria-label="Send a GIF">GIF</button>' : ''}<textarea id="inp" rows="1" maxlength="1000" placeholder="Message" enterkeyhint="send" autocapitalize="sentences" autocorrect="on" spellcheck="true"></textarea><button class="send" aria-label="Send">➤</button></form>
     <div class="locked-note" hidden></div>`;
   const form = $('.composer', wrap), inp = $('#inp', wrap);
   const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 140) + 'px'; };
   inp.addEventListener('input', () => { grow(); suggestMentions(inp); inp.value.trim() ? typingPing() : typingStop(); });
   inp.addEventListener('blur', () => typingStop());
   $('[data-gif]', wrap)?.addEventListener('click', gifPicker);
+  const file = $('[data-file]', wrap);
+  $('[data-pic]', wrap)?.addEventListener('click', () => file.click());
+  file?.addEventListener('change', () => { const f = file.files?.[0]; file.value = ''; if (f) photoSheet(f); });
+  inp.addEventListener('paste', e => {
+    const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/'));
+    if (f && S.cfg.photos) { e.preventDefault(); photoSheet(f); }
+  });
   inp.addEventListener('keydown', e => {
     const sug = $('.suggest:not([hidden]) button.on', wrap);
     if (sug && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); sug.click(); return; }
@@ -811,7 +849,7 @@ function suggestMentions(inp) {
   });
 }
 
-async function sendMessage(text, gif) {
+async function sendMessage(text, gif, img) {
   const mentions = {};
   let everyone = false;
   const lower = text.toLowerCase();
@@ -830,6 +868,7 @@ async function sendMessage(text, gif) {
   if (Object.keys(mentions).length) msg.mentions = mentions;
   if (everyone) msg.everyone = true;
   if (gif) msg.gif = { url: gif.url, w: gif.w, h: gif.h };
+  if (img) msg.img = { id: img.id, w: img.w, h: img.h };
   S.reply = null; renderComposerState();
   S.wantScroll = 'bottom';
   try {
@@ -839,6 +878,57 @@ async function sendMessage(text, gif) {
   } catch (e) {
     toast(/permission/i.test(e.message) ? 'You cannot post here right now.' : e.message, true);
   }
+}
+
+// ---------- photos ----------
+// Shrinks a photo on the device (longest side 1600px, about 100-300 KB) before it is uploaded.
+async function compressPhoto(file) {
+  let src;
+  try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch {
+    src = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('That file is not a photo.')); i.src = URL.createObjectURL(file); });
+  }
+  const sw = src.width, sh = src.height;
+  if (!sw || !sh) throw new Error('That file is not a photo.');
+  for (const [max, q] of [[1600, 0.8], [1280, 0.72], [1024, 0.65], [800, 0.6]]) {
+    const scale = Math.min(1, max / Math.max(sw, sh));
+    const w = Math.round(sw * scale), h = Math.round(sh * scale);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.drawImage(src, 0, 0, w, h);
+    let blob = await new Promise(r => c.toBlob(r, 'image/webp', q));
+    if (!blob || blob.type !== 'image/webp') blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+    if (blob && blob.size <= 650 * 1024) return { blob, w, h };
+  }
+  throw new Error('That photo is too big.');
+}
+
+async function photoSheet(file) {
+  if (!canPost()) return;
+  if (!file.type.startsWith('image/')) { toast('Only photos can be sent.', true); return; }
+  const url = URL.createObjectURL(file);
+  const s = sheet(`<h2>Send photo</h2><img class="photo-prev" src="${url}" alt="">
+    <form class="form photo-form"><input name="cap" maxlength="500" placeholder="Add a caption (optional)" enterkeyhint="send">
+    <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" data-send>Send</button></div></form>`);
+  $('form', s).onsubmit = async e => {
+    e.preventDefault();
+    const btn = $('[data-send]', s); btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const { blob, w, h } = await compressPhoto(file);
+      const { id } = await api('photo', blob);
+      const cap = e.target.cap.value.trim();
+      closeSheet();
+      await sendMessage(cap || PHOTO_TEXT, null, { id, w, h });
+    } catch (err) { btn.disabled = false; btn.textContent = 'Send'; toast(err.message, true); }
+    finally { URL.revokeObjectURL(url); }
+  };
+}
+
+function openPhoto(id) {
+  const wrap = document.createElement('div');
+  wrap.className = 'viewer';
+  wrap.innerHTML = `<img src="/api/chat/photo/${id}" alt="Photo"><button class="viewer-x" aria-label="Close">✕</button>`;
+  wrap.onclick = () => wrap.remove();
+  document.body.appendChild(wrap);
 }
 
 // ---------- GIFs ----------
@@ -1081,11 +1171,12 @@ function meView(full) {
       </section>
       <section class="panel form">
         <h3>Notifications</h3>
-        <p class="fine">${pushOn ? '✅ On for this device.' : push.isIOS() && !push.isStandalone() ? 'On iPhone, first add the app to your Home Screen (see below), then turn notifications on from the app.' : 'Get a notification on this phone or computer when someone mentions you, for announcements and for events. Turn it on once on each device you use.'}</p>
+        <p class="fine">${pushOn ? '✅ On for this device.' : push.isIOS() && !push.isStandalone() ? 'On iPhone, first add the app to your Home Screen (see below), then turn notifications on from the app.' : push.blocked() ? '⛔ Notifications are blocked for this app. Allow them in your phone or browser settings for this site, then come back.' : 'Get a notification on this phone or computer for new messages and events. Turn it on once on each device you use.'}</p>
         <button class="btn ${pushOn ? 'ghost' : ''}" data-push>${pushOn ? 'Turn off on this device' : '🔔 Turn on notifications'}</button>
+        ${pushOn ? '<button class="btn ghost" data-pushtest>Send me a test notification</button>' : ''}
         <label><span>Notify me about</span><select name="notify">
-          <option value="mentions" ${(S.me.notify || 'mentions') === 'mentions' ? 'selected' : ''}>Mentions, announcements and events</option>
-          <option value="all" ${S.me.notify === 'all' ? 'selected' : ''}>Every message</option>
+          <option value="all" ${(S.me.notify || 'all') === 'all' ? 'selected' : ''}>Every message</option>
+          <option value="mentions" ${S.me.notify === 'mentions' ? 'selected' : ''}>Only mentions, announcements and events</option>
           <option value="off" ${S.me.notify === 'off' ? 'selected' : ''}>Nothing</option></select></label>
       </section>
       ${installHintHtml(true)}
@@ -1116,6 +1207,16 @@ function meView(full) {
     } catch (err) { toast(err.message, true); }
     meView(true);
   };
+  $('[data-pushtest]', v)?.addEventListener('click', async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      const r = await api('push-test', {});
+      if (!r.devices) toast('This device is not registered. Turn notifications off and on again.', true);
+      else if (r.ok) toast(`Sent to ${r.ok} device${r.ok > 1 ? 's' : ''}. It should pop up in a few seconds.`);
+      else toast(`Not sent. ${r.errors[0] || ''}`, true);
+    } catch (err) { toast(err.message, true); }
+    b.disabled = false;
+  });
   $('[data-out]', v).onclick = async () => {
     const uid = S.user.uid;
     await voice.leave();
