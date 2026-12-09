@@ -36,13 +36,15 @@ const toBase64 = bytes => {
 };
 
 // expire: seconds from now. salt/issueTs can be passed for tests.
-export async function buildRtcToken({ appId, appCertificate, channel, uid, expire = 3600, issueTs, salt }) {
+// publish: false gives a listen-only token (join privilege only).
+export async function buildRtcToken({ appId, appCertificate, channel, uid, expire = 3600, issueTs, salt, publish = true }) {
   issueTs = issueTs ?? Math.floor(Date.now() / 1000);
   salt = salt ?? (Math.floor(Math.random() * 99999999) + 1);
 
   // RTC service: type 1, privileges join(1), publish audio(2), video(3), data(4), channel, uid.
-  const service = new Buf().u16(1).u16(4);
-  for (const p of [1, 2, 3, 4]) service.u16(p).u32(expire);
+  const privileges = publish ? [1, 2, 3, 4] : [1];
+  const service = new Buf().u16(1).u16(privileges.length);
+  for (const p of privileges) service.u16(p).u32(expire);
   service.str(channel).str(uid === 0 ? '' : String(uid));
 
   const signingInfo = new Buf().str(appId).u32(issueTs).u32(expire).u32(salt).u16(1).raw(service.pack()).pack();
