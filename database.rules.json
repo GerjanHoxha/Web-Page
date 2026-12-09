@@ -201,6 +201,19 @@
           "private": {
             ".validate": "newData.isBoolean()"
           },
+          "who": {
+            ".validate": "newData.isString() && newData.val().matches(/^(all|some)$/)"
+          },
+          "ranks": {
+            "$r": {
+              ".validate": "$r.matches(/^R[1-5]$/) && newData.val() === true"
+            }
+          },
+          "allow": {
+            "$u": {
+              ".validate": "newData.val() === true"
+            }
+          },
           "$other": {
             ".validate": false
           }
@@ -235,6 +248,13 @@
           ".read": "auth != null && auth.uid === $uid",
           ".write": "((auth.uid === 'REPLACE_WITH_ADMIN_UID') && auth.uid === $uid) || (((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && root.child('k5chat/roles/' + auth.uid).val() === 'king' && $uid !== auth.uid)",
           ".validate": "newData.val() === 'mod' || (newData.val() === 'king' && (auth.uid === 'REPLACE_WITH_ADMIN_UID') && auth.uid === $uid)"
+        }
+      },
+      "ranks": {
+        ".read": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists())",
+        "$uid": {
+          ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && root.child('k5chat/roles/' + auth.uid).val() === 'king'",
+          ".validate": "newData.isString() && newData.val().matches(/^R[1-5]$/)"
         }
       },
       "bans": {
@@ -283,7 +303,7 @@
             "ts"
           ],
           "$id": {
-            ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && (root.child('k5chat/channels/' + $ch).exists() && (root.child('k5chat/channels/' + $ch + '/private').val() !== true || (root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king'))) && ((!data.exists() && newData.exists() && (!root.child('k5chat/mutes/' + auth.uid).exists() || root.child('k5chat/mutes/' + auth.uid + '/until').val() < now) && (root.child('k5chat/channels/' + $ch + '/locked').val() !== true || (root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king'))) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || (root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king'))))",
+            ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && (root.child('k5chat/channels/' + $ch).exists() && (root.child('k5chat/channels/' + $ch + '/private').val() !== true || (root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king'))) && ((!data.exists() && newData.exists() && (!root.child('k5chat/mutes/' + auth.uid).exists() || root.child('k5chat/mutes/' + auth.uid + '/until').val() < now) && (root.child('k5chat/channels/' + $ch + '/locked').val() !== true || (root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king')) && (root.child('k5chat/channels/' + $ch + '/who').val() !== 'some' || (root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king') || root.child('k5chat/channels/' + $ch + '/allow/' + auth.uid).exists() || root.child('k5chat/channels/' + $ch + '/ranks/' + root.child('k5chat/ranks/' + auth.uid).val()).exists())) || (data.exists() && !newData.exists() && (data.child('uid').val() === auth.uid || (root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king'))))",
             ".validate": "newData.hasChildren(['uid', 'name', 'text', 'ts', 'lang']) && newData.child('uid').val() === auth.uid && newData.child('ts').val() === now",
             "uid": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
@@ -496,6 +516,29 @@
           }
         }
       },
+      "roomAccess": {
+        ".read": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists())",
+        "$room": {
+          ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && root.child('k5chat/roles/' + auth.uid).val() === 'king'",
+          ".validate": "$room.matches(/^(war|hall|council)$/) && newData.hasChildren(['who'])",
+          "who": {
+            ".validate": "newData.isString() && newData.val().matches(/^(all|some)$/)"
+          },
+          "ranks": {
+            "$r": {
+              ".validate": "$r.matches(/^R[1-5]$/) && newData.val() === true"
+            }
+          },
+          "allow": {
+            "$u": {
+              ".validate": "newData.val() === true"
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
       "push": {
         "$uid": {
           "$key": {
@@ -510,6 +553,24 @@
             "$other": {
               ".validate": false
             }
+          }
+        }
+      },
+      "chmute": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$ch": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "$ch.matches(/^[a-z0-9-]{1,24}$/) && newData.val() === true"
+          }
+        }
+      },
+      "left": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$ch": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "$ch.matches(/^[a-z0-9-]{1,24}$/) && newData.val() === true"
           }
         }
       }

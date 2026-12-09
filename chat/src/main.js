@@ -68,7 +68,17 @@ const S = {
   latest: {}, lastSeen: JSON.parse(localStorage.getItem('k5chat.seen') || '{}'),
   route: { tab: 'c' }, ch: null, msgs: [], reacts: {}, pins: {}, tr: {}, orig: new Set(),
   reply: null, mentionPick: {}, unsubs: [], chUnsubs: [], wantScroll: null, autoTr: localStorage.getItem('k5chat.autoTr') !== 'off',
-  typing: {}, typingSeen: {}
+  typing: {}, typingSeen: {}, ranks: {}, roomAccess: {}, chmute: {}, left: {}
+};
+const RANKS = ['R5', 'R4', 'R3', 'R2', 'R1'];
+const rankOf = uid => S.ranks[uid] || '';
+// Everyone, or only chosen ranks and players (the king and moderators always can).
+const allowedIn = (access, uid = S.user?.uid) => !access || access.who !== 'some' || isMod(uid) || Boolean(access.allow?.[uid]) || Boolean(rankOf(uid) && access.ranks?.[rankOf(uid)]);
+const accessText = a => {
+  if (!a || a.who !== 'some') return 'Everyone';
+  const r = RANKS.filter(x => a.ranks?.[x]);
+  const n = Object.keys(a.allow || {}).filter(uid => S.members[uid]).length;
+  return [r.length ? r.join(', ') : '', n ? `${n} player${n > 1 ? 's' : ''}` : ''].filter(Boolean).join(' + ') || 'Only the king and moderators';
 };
 const GIF_TEXT = '🎞️ GIF';
 const PHOTO_TEXT = '📷 Photo';
@@ -77,8 +87,11 @@ const isMod = (uid = S.user?.uid) => ['mod', 'king'].includes(S.roles[uid]);
 const isKing = () => myRole() === 'king';
 const mutedUntil = (uid = S.user?.uid) => { const u = S.mutes[uid]?.until || 0; return u > Date.now() ? u : 0; };
 const canRead = ch => ch && (!ch.private || isMod());
-const sortedChannels = () => Object.entries(S.channels).filter(([, c]) => canRead(c)).sort((a, b) => (a[1].order ?? 9) - (b[1].order ?? 9));
-const badge = uid => S.roles[uid] === 'king' ? '<span class="badge king" title="King">👑</span>' : S.roles[uid] === 'mod' ? '<span class="badge mod" title="Moderator">🛡️</span>' : '';
+const allChannels = () => Object.entries(S.channels).filter(([, c]) => canRead(c)).sort((a, b) => (a[1].order ?? 9) - (b[1].order ?? 9));
+// Channels the player has not left (left ones can be joined again from the 🧭 circle).
+const sortedChannels = () => allChannels().filter(([id]) => !S.left[id] || S.ch === id);
+const badge = uid => (S.roles[uid] === 'king' ? '<span class="badge king" title="King">👑</span>' : S.roles[uid] === 'mod' ? '<span class="badge mod" title="Moderator">🛡️</span>' : '')
+  + (S.ranks[uid] ? `<span class="rank r${S.ranks[uid].slice(1)}" title="Rank ${S.ranks[uid]}">${S.ranks[uid]}</span>` : '');
 const isOnline = uid => (S.online[uid]?.ts || 0) > Date.now() - 10 * 60 * 1000;
 
 // ---------- boot ----------
@@ -280,6 +293,10 @@ function startApp() {
   listen('k5chat/mutes', 'mutes', update);
   listen('k5chat/online', 'online', update);
   listen('k5chat/voice', 'voice', update);
+  listen('k5chat/ranks', 'ranks', update);
+  listen('k5chat/roomAccess', 'roomAccess', update);
+  listen(`k5chat/chmute/${uid}`, 'chmute', update);
+  listen(`k5chat/left/${uid}`, 'left', update);
   listen('k5chat/events', 'events', update);
   listen('k5chat/rsvp', 'rsvp', update);
 
@@ -383,6 +400,7 @@ function renderSide() {
     <div class="side-scroll">
       <div class="side-h">Channels ${isKing() ? '<button class="mini" data-newch title="New channel" aria-label="New channel">＋</button>' : ''}</div>
       ${channelListHtml()}
+      ${allChannels().some(([id]) => S.left[id]) ? '<button class="side-item ch link-like" data-browse><span class="ico">🧭</span><span class="nm">Rejoin a channel</span></button>' : ''}
       <div class="side-h">Voice rooms</div>
       ${Object.entries(rooms()).filter(([, r]) => !r.mods || isMod()).map(([id, r]) => {
         const people = Object.values(S.voice[id] || {});
@@ -394,6 +412,7 @@ function renderSide() {
     </div>
     <a class="side-me ${S.route.tab === 'me' ? 'on' : ''}" href="#/me">${avatar(S.me?.name, S.user?.uid)}<div><b>${esc(S.me?.name)} ${badge(S.user?.uid)}</b><small>${langName(S.me?.lang)} · Settings</small></div></a>`;
   $('[data-newch]', side)?.addEventListener('click', channelForm);
+  $('[data-browse]', side)?.addEventListener('click', browseLeft);
 }
 
 function channelListHtml() {
@@ -425,8 +444,8 @@ function renderCallbar() {
   if (!room || S.route.tab === 'voice') { bar.hidden = true; return; }
   bar.hidden = false;
   bar.innerHTML = `<a href="#/voice" class="cb-room"><span class="live"></span>${esc(rooms()[room]?.name || room)} · ${Object.keys(S.voice[room] || {}).length} in call</a>
-    <button class="cb-btn" data-mute>${voice.call.muted ? '🔇' : '🎙️'}</button><button class="cb-btn leave" data-leave>Leave</button>`;
-  $('[data-mute]', bar).onclick = () => voice.toggleMute();
+    ${voice.call.listener ? '<span class="cb-btn" title="Listening">🎧</span>' : `<button class="cb-btn" data-mute>${voice.call.muted ? '🔇' : '🎙️'}</button>`}<button class="cb-btn leave" data-leave>Leave</button>`;
+  $('[data-mute]', bar)?.addEventListener('click', () => voice.toggleMute());
   $('[data-leave]', bar).onclick = () => voice.leave();
 }
 
@@ -543,6 +562,7 @@ const channelOnline = id => {
 function railHtml() {
   return sortedChannels().map(([id, c]) => `<a class="rail-ch ${S.ch === id ? 'on' : ''} ${unread(id) ? 'unread' : ''}" href="#/c/${id}" title="${esc(c.name)}">
       <span class="circ">${esc(c.icon || '#')}${c.private ? '<span class="lk">🔒</span>' : ''}</span><span class="lbl">${esc(c.name)}</span></a>`).join('')
+    + (allChannels().some(([id]) => S.left[id]) ? '<button class="rail-ch add" data-browse title="Channels you left"><span class="circ">🧭</span><span class="lbl">Rejoin</span></button>' : '')
     + (isKing() ? '<button class="rail-ch add" data-newch title="New channel"><span class="circ">＋</span><span class="lbl">New</span></button>' : '');
 }
 function openRail() {
@@ -553,6 +573,7 @@ function openRail() {
   wrap.addEventListener('click', e => {
     if (e.target === wrap) return closeRail();
     if (e.target.closest('[data-newch]')) { closeRail(); channelForm(); return; }
+    if (e.target.closest('[data-browse]')) { closeRail(); browseLeft(); return; }
     if (e.target.closest('a.rail-ch')) setTimeout(closeRail, 0);
   });
   let sx = null;
@@ -560,6 +581,13 @@ function openRail() {
   wrap.addEventListener('touchend', e => { if (sx !== null && sx - e.changedTouches[0].clientX > 50) closeRail(); sx = null; }, { passive: true });
   document.body.appendChild(wrap);
   requestAnimationFrame(() => wrap.classList.add('open'));
+}
+function browseLeft() {
+  const list = allChannels().filter(([id]) => S.left[id]);
+  const s = sheet(`<h2>🧭 Channels you left</h2><div class="acts">${list.map(([id, c]) => `<button class="act" data-join="${id}">${esc(c.icon || '#')} ${esc(c.name)}<small>Tap to join again</small></button>`).join('')}<button class="act" data-close>Close</button></div>`);
+  $$('[data-join]', s).forEach(b => b.onclick = async () => {
+    try { await fb.remove(ref(`k5chat/left/${S.user.uid}/${b.dataset.join}`)); closeSheet(); location.hash = `#/c/${b.dataset.join}`; } catch (e) { toast(e.message, true); }
+  });
 }
 function closeRail() { $$('.rail-wrap').forEach(w => w.remove()); }
 function renderRail() { const r = $('.rail-wrap .rail'); if (r) r.innerHTML = `<div class="rail-logo">${shieldSvg()}</div><div class="rail-sep"></div>${railHtml()}`; }
@@ -600,21 +628,80 @@ function renderChatHead() {
   const typing = typingHtml();
   head.innerHTML = `<button class="rail-btn" data-rail aria-label="Channels">☰${otherUnread ? '<span class="dot"></span>' : ''}</button>
     <span class="head-circ">${esc(ch.icon || '#')}</span>
-    <div class="ch-head"><b>${esc(ch.name)}</b><small>${typing || `<span class="on-dot"></span>${channelOnline(S.ch)} online${ch.desc ? ` · ${esc(ch.desc)}` : ''}`}</small></div>
+    <div class="ch-head"><b>${esc(ch.name)}${S.chmute[S.ch] ? ' <span class="muted-ico" title="Muted">🔕</span>' : ''}</b><small>${typing || `<button class="online-pill" data-online><span class="on-dot"></span>${channelOnline(S.ch)} online</button>${ch.desc ? `<span class="desc">${esc(ch.desc)}</span>` : ''}`}</small></div>
     ${pins ? `<button class="btn sm ghost" data-pins>📌 ${pins}</button>` : ''}
-    ${isKing() && S.ch !== 'general' ? '<button class="mini" data-chmenu aria-label="Channel options">⋯</button>' : ''}`;
+    <button class="gear" data-chmenu aria-label="Channel settings">⚙️</button>`;
   $('[data-pins]', head)?.addEventListener('click', showPins);
   $('[data-rail]', head)?.addEventListener('click', openRail);
-  $('[data-chmenu]', head)?.addEventListener('click', () => {
-    const s = sheet(`<h2>${esc(ch.name)}</h2><div class="acts"><button class="act danger" data-del>🗑️ Delete this channel</button><button class="act" data-close>Cancel</button></div>`);
-    $('[data-del]', s).onclick = async e => {
-      if (!confirmInline(e.currentTarget, 'delete the channel and all its messages')) return;
-      try {
-        await fb.update(ref('k5chat'), { [`channels/${S.ch}`]: null, [`msgs/${S.ch}`]: null, [`pins/${S.ch}`]: null, [`reacts/${S.ch}`]: null });
+  $('[data-online]', head)?.addEventListener('click', () => onlineSheet(S.ch));
+  $('[data-chmenu]', head)?.addEventListener('click', () => channelSettings(S.ch));
+}
+
+function onlineSheet(chId) {
+  const ch = S.channels[chId];
+  const list = Object.entries(S.members).filter(([uid]) => isOnline(uid) && (!ch?.private || isMod(uid))).sort((a, b) => a[1].name.localeCompare(b[1].name));
+  sheet(`<h2>🟢 Online now · ${list.length}</h2><ul class="members">${list.map(([uid, m]) => `<li><div class="mrow">${avatar(m.name, uid)}<span class="mn"><b>${esc(m.name)} ${badge(uid)}</b></span></div></li>`).join('') || '<p class="fine">Nobody else is online right now.</p>'}</ul>
+    <div class="row"><button class="btn ghost" data-close>Close</button></div>`);
+}
+
+// Discord-style channel settings: everyone gets Mute and Leave; the king also gets who-can-chat and delete.
+function channelSettings(id) {
+  const ch = S.channels[id];
+  if (!ch) return;
+  const muted = Boolean(S.chmute[id]);
+  const s = sheet(`<h2>${esc(ch.icon || '#')} ${esc(ch.name)}</h2><div class="acts">
+      <button class="act" data-a="mute">${muted ? '🔔 Unmute chat' : '🔕 Mute chat'}<small>${muted ? 'Get notifications from this chat again.' : 'No notifications from this chat, unless someone mentions you.'}</small></button>
+      ${id !== 'announce' ? '<button class="act" data-a="leave">🚪 Leave chat<small>Hide it from your list. You can come back any time from 🧭.</small></button>' : ''}
+      ${isKing() ? `<button class="act" data-a="who">👥 Who can chat here<small>${esc(accessText(ch))}</small></button>` : ''}
+      ${isKing() && id !== 'general' ? '<button class="act danger" data-a="del">🗑️ Delete this channel</button>' : ''}
+      <button class="act" data-close>Close</button></div>`);
+  $$('[data-a]', s).forEach(b => b.onclick = async () => {
+    const a = b.dataset.a, uid = S.user.uid;
+    try {
+      if (a === 'mute') { await fb.set(ref(`k5chat/chmute/${uid}/${id}`), muted ? null : true); closeSheet(); toast(muted ? 'Chat unmuted.' : 'Chat muted.'); }
+      if (a === 'leave') {
+        await fb.set(ref(`k5chat/left/${uid}/${id}`), true); closeSheet(); toast(`You left ${ch.name}.`);
+        const next = allChannels().find(([cid]) => cid !== id && !S.left[cid])?.[0];
+        location.hash = next ? `#/c/${next}` : '#/c';
+      }
+      if (a === 'who') accessEditor(`Who can chat in ${ch.name}?`, ch, async acc => {
+        await fb.update(ref(`k5chat/channels/${id}`), { who: acc.who, ranks: acc.ranks, allow: acc.allow });
+      });
+      if (a === 'del') {
+        if (!confirmInline(b, 'delete the channel and all its messages')) return;
+        await fb.update(ref('k5chat'), { [`channels/${id}`]: null, [`msgs/${id}`]: null, [`pins/${id}`]: null, [`reacts/${id}`]: null });
         closeSheet(); location.hash = '#/c';
+      }
+    } catch (e) { toast(e.message, true); }
+  });
+}
+
+// Pick "everyone" or "only these ranks / players". Used for channels and voice rooms.
+function accessEditor(title, current, save) {
+  const st = { who: current?.who === 'some' ? 'some' : 'all', ranks: { ...(current?.ranks || {}) }, allow: { ...(current?.allow || {}) }, q: '' };
+  const s = sheet(`<h2>${esc(title)}</h2><div class="acc"></div>`);
+  const draw = () => {
+    const people = Object.entries(S.members).filter(([uid, m]) => !isMod(uid) && (!st.q || m.name.toLowerCase().includes(st.q))).sort((a, b) => a[1].name.localeCompare(b[1].name));
+    $('.acc', s).innerHTML = `<div class="seg"><button class="${st.who === 'all' ? 'on' : ''}" data-who="all">Everyone</button><button class="${st.who === 'some' ? 'on' : ''}" data-who="some">Only who I choose</button></div>
+      ${st.who === 'some' ? `<p class="fine left">The king and moderators can always. Pick ranks, players, or both:</p>
+        <div class="chips">${RANKS.map(r => `<button class="chip ${st.ranks[r] ? 'on' : ''}" data-rank="${r}">${r}</button>`).join('')}</div>
+        <input class="search" type="search" placeholder="Search players" value="${esc(st.q)}" data-q>
+        <ul class="picks">${people.map(([uid, m]) => `<li><label class="check"><input type="checkbox" data-uid="${uid}" ${st.allow[uid] ? 'checked' : ''}> ${avatar(m.name, uid, 'xs')} ${esc(m.name)} ${badge(uid)}</label></li>`).join('') || '<p class="fine">No players found.</p>'}</ul>` : '<p class="fine left">Every player can chat or speak here.</p>'}
+      <div class="row"><button class="btn ghost" data-close>Cancel</button><button class="btn" data-save>Save</button></div>`;
+    $$('[data-who]', s).forEach(b => b.onclick = () => { st.who = b.dataset.who; draw(); });
+    $$('[data-rank]', s).forEach(b => b.onclick = () => { st.ranks[b.dataset.rank] ? delete st.ranks[b.dataset.rank] : (st.ranks[b.dataset.rank] = true); draw(); });
+    $$('[data-uid]', s).forEach(c => c.onchange = () => { c.checked ? (st.allow[c.dataset.uid] = true) : delete st.allow[c.dataset.uid]; });
+    const q = $('[data-q]', s);
+    if (q) q.oninput = () => { st.q = q.value.toLowerCase(); const pos = q.value.length; draw(); const n = $('[data-q]', s); n.focus(); n.setSelectionRange(pos, pos); };
+    $('[data-save]', s).onclick = async () => {
+      const some = st.who === 'some';
+      try {
+        await save({ who: st.who, ranks: some && Object.keys(st.ranks).length ? st.ranks : null, allow: some && Object.keys(st.allow).length ? st.allow : null });
+        closeSheet(); toast('Saved.');
       } catch (e) { toast(e.message, true); }
     };
-  });
+  };
+  draw();
 }
 
 // Two-tap confirm inside a sheet (no browser pop-ups).
@@ -776,7 +863,7 @@ function msgMenu(id) {
   });
 }
 
-const canPost = () => { const ch = S.channels[S.ch]; return ch && (!ch.locked || isMod()) && !mutedUntil(); };
+const canPost = () => { const ch = S.channels[S.ch]; return ch && (!ch.locked || isMod()) && allowedIn(ch) && !mutedUntil(); };
 
 function renderComposer() {
   const wrap = $('.composer-wrap');
@@ -817,7 +904,9 @@ function renderComposerState() {
   if (!wrap) return;
   const ch = S.channels[S.ch], form = $('.composer', wrap), note = $('.locked-note', wrap), bar = $('.reply-bar', wrap);
   const mu = mutedUntil();
-  const blocked = ch?.locked && !isMod() ? `📢 Only the king and moderators can post in ${esc(ch.name)}.` : mu ? `🔇 You are muted until ${fmtTime(mu)}.` : '';
+  const blocked = ch?.locked && !isMod() ? `📢 Only the king and moderators can post in ${esc(ch.name)}.`
+    : ch && !allowedIn(ch) ? `🔒 Only chosen players can chat in ${esc(ch.name)} (${esc(accessText(ch))}).`
+    : mu ? `🔇 You are muted until ${fmtTime(mu)}.` : '';
   form.hidden = Boolean(blocked); note.hidden = !blocked; note.innerHTML = blocked;
   const inp = $('#inp', wrap);
   if (inp) inp.placeholder = `Message ${ch ? ch.name : ''}`;
@@ -1088,19 +1177,24 @@ function voiceView() {
       ${cur ? `<section class="incall">
         <h2><span class="live"></span> ${esc(rooms()[cur]?.name)}</h2>
         <div class="people">${Object.entries(S.voice[cur] || {}).map(([uid, p]) => `<div class="person ${voice.call.speaking.has(p.aid) ? 'speaking' : ''}">${avatar(p.name, uid, 'lg')}<span>${esc(p.name)}</span>${p.muted ? '<i class="mic-off">🔇</i>' : ''}</div>`).join('')}</div>
-        <div class="call-ctl"><button class="round ${voice.call.muted ? 'off' : ''}" data-mute aria-label="${voice.call.muted ? 'Unmute' : 'Mute'}">${voice.call.muted ? '🔇' : '🎙️'}</button><button class="round leave" data-leave aria-label="Leave">📞</button></div>
-        <p class="fine">${voice.call.muted ? 'You are muted.' : 'Your microphone is on.'} Keep the app open while you talk.</p>
+        <div class="call-ctl">${voice.call.listener ? '' : `<button class="round ${voice.call.muted ? 'off' : ''}" data-mute aria-label="${voice.call.muted ? 'Unmute' : 'Mute'}">${voice.call.muted ? '🔇' : '🎙️'}</button>`}<button class="round leave" data-leave aria-label="Leave">📞</button></div>
+        <p class="fine">${voice.call.listener ? '🎧 You are listening. The king chose who can speak in this room.' : voice.call.muted ? 'You are muted.' : 'Your microphone is on.'} Keep the app open while you talk.</p>
       </section>` : ''}
       <div class="rooms">${roomList.map(([id, r]) => {
         const people = Object.entries(S.voice[id] || {});
         return `<article class="room ${cur === id ? 'on' : ''}">
-          <div class="room-head"><span class="room-ico">${ROOM_ICONS[id] || '🔊'}</span><div><h3>${esc(r.name)}${r.mods ? ' 🔒' : ''}</h3><small>${people.length ? `${people.length} talking` : 'Empty'}</small></div>
+          <div class="room-head"><span class="room-ico">${ROOM_ICONS[id] || '🔊'}</span><div><h3>${esc(r.name)}${r.mods ? ' 🔒' : ''}</h3><small>${people.length ? `${people.length} in the room` : 'Empty'} · 🎙️ ${esc(r.mods ? 'King and moderators' : accessText(S.roomAccess[id]))}${!r.mods && !allowedIn(S.roomAccess[id]) ? ' (you can listen)' : ''}</small></div>
+          ${isKing() && !r.mods ? `<button class="gear sm" data-roomset="${id}" aria-label="Who can speak">⚙️</button>` : ''}
           ${cur === id ? '<span class="tag">You are here</span>' : `<button class="btn sm" data-join="${id}" ${!S.cfg.voice || voice.call.joining ? 'disabled' : ''}>${voice.call.joining ? 'Joining…' : 'Join'}</button>`}</div>
           ${people.length ? `<div class="room-people">${people.map(([uid, p]) => `<span>${avatar(p.name, uid, 'xs')} ${esc(p.name)}${p.muted ? ' 🔇' : ''}</span>`).join('')}</div>` : ''}
         </article>`;
       }).join('')}</div>
     </div>`;
   $$('[data-join]').forEach(b => b.onclick = () => voice.join(b.dataset.join, { uid: S.user.uid, name: S.me.name }));
+  $$('[data-roomset]').forEach(b => b.onclick = () => {
+    const id = b.dataset.roomset;
+    accessEditor(`Who can speak in ${rooms()[id]?.name || id}?`, S.roomAccess[id], acc => fb.set(ref(`k5chat/roomAccess/${id}`), acc.who === 'all' ? null : acc));
+  });
   $('[data-mute]')?.addEventListener('click', () => voice.toggleMute());
   $('[data-leave]')?.addEventListener('click', () => voice.leave());
 }
@@ -1109,14 +1203,15 @@ function voiceView() {
 function membersView() {
   const q = (S.memberQ || '').toLowerCase();
   const list = Object.entries(S.members).filter(([, m]) => !q || m.name.toLowerCase().includes(q));
-  const rank = uid => (S.roles[uid] === 'king' ? 0 : S.roles[uid] === 'mod' ? 1 : 2);
-  list.sort((a, b) => rank(a[0]) - rank(b[0]) || Number(isOnline(b[0])) - Number(isOnline(a[0])) || a[1].name.localeCompare(b[1].name));
+  const group = uid => S.roles[uid] === 'king' ? 'King' : S.roles[uid] === 'mod' ? 'Moderators' : S.ranks[uid] || 'Members';
+  const ORDER = ['King', 'Moderators', ...RANKS, 'Members'];
+  list.sort((a, b) => ORDER.indexOf(group(a[0])) - ORDER.indexOf(group(b[0])) || Number(isOnline(b[0])) - Number(isOnline(a[0])) || a[1].name.localeCompare(b[1].name));
   const banned = Object.entries(S.bans);
   const hadFocus = document.activeElement?.id === 'mq';
   $('#view').innerHTML = `<header class="top"><h1>Members <small>${Object.keys(S.members).length} · ${onlineCount()} online</small></h1></header>
     <div class="scroll pad">
       <input id="mq" class="search" type="search" placeholder="Search players" value="${esc(S.memberQ || '')}">
-      <ul class="members">${list.map(([uid, m]) => `<li><button data-mem="${uid}">${avatar(m.name, uid)}<span class="on-dot ${isOnline(uid) ? 'on' : ''}"></span>
+      <ul class="members">${list.map(([uid, m], i) => `${i === 0 || group(list[i - 1][0]) !== group(uid) ? `<li class="grp">${esc(group(uid))} — ${list.filter(([u]) => group(u) === group(uid)).length}</li>` : ''}<li><button data-mem="${uid}">${avatar(m.name, uid)}<span class="on-dot ${isOnline(uid) ? 'on' : ''}"></span>
         <span class="mn"><b>${esc(m.name)} ${badge(uid)}</b><small>${S.roles[uid] === 'king' ? 'King' : S.roles[uid] === 'mod' ? 'Moderator' : 'Member'} · ${langName(m.lang)}${mutedUntil(uid) ? ' · 🔇 muted' : ''}</small></span></button></li>`).join('')}</ul>
       ${isMod() && banned.length ? `<h3 class="sec">Banned</h3><ul class="members">${banned.map(([uid, b]) => `<li><button data-unban="${uid}">${avatar(b.name || '?', uid)}<span class="mn"><b>${esc(b.name || uid.slice(0, 6))}</b><small>Tap to unban</small></span></button></li>`).join('')}</ul>` : ''}
     </div>`;
@@ -1134,13 +1229,17 @@ function memberSheet(uid) {
   if (!m) return;
   const me = uid === S.user.uid, role = S.roles[uid];
   const canMod = isMod() && !me && role !== 'king' && (isKing() || role !== 'mod');
-  const s = sheet(`<div class="prof">${avatar(m.name, uid, 'lg')}<div><h2>${esc(m.name)} ${badge(uid)}</h2><p>${role === 'king' ? 'King' : role === 'mod' ? 'Moderator' : 'Member'} · ${langName(m.lang)} · ${isOnline(uid) ? '🟢 online' : 'offline'}</p></div></div>
+  const s = sheet(`<div class="prof">${avatar(m.name, uid, 'lg')}<div><h2>${esc(m.name)} ${badge(uid)}</h2><p>${role === 'king' ? 'King' : role === 'mod' ? 'Moderator' : 'Member'}${S.ranks[uid] ? ` · ${S.ranks[uid]}` : ''} · ${langName(m.lang)} · ${isOnline(uid) ? '🟢 online' : 'offline'}</p></div></div>
     <div class="acts">
+      ${isKing() ? `<div class="rank-pick"><span>Rank</span>${RANKS.map(r => `<button class="chip ${S.ranks[uid] === r ? 'on' : ''}" data-rank="${r}">${r}</button>`).join('')}<button class="chip ${!S.ranks[uid] ? 'on' : ''}" data-rank="">None</button></div>` : ''}
       ${isKing() && !me ? (role === 'mod' ? '<button class="act" data-a="unmod">Remove moderator</button>' : '<button class="act" data-a="mod">🛡️ Make moderator</button>') : ''}
       ${canMod ? (mutedUntil(uid) ? '<button class="act" data-a="unmute">🔊 Unmute</button>' : '<button class="act" data-a="mute1">🔇 Mute for 1 hour</button><button class="act" data-a="mute24">🔇 Mute for 24 hours</button>') : ''}
       ${canMod ? '<button class="act danger" data-a="ban">⛔ Ban from the chat</button>' : ''}
       <button class="act" data-close>Close</button>
     </div>`);
+  $$('[data-rank]', s).forEach(b => b.onclick = async () => {
+    try { await fb.set(ref(`k5chat/ranks/${uid}`), b.dataset.rank || null); closeSheet(); toast(b.dataset.rank ? `${m.name} is now ${b.dataset.rank}.` : 'Rank removed.'); } catch (e) { toast(e.message, true); }
+  });
   $$('[data-a]', s).forEach(b => b.onclick = async () => {
     const a = b.dataset.a;
     try {
@@ -1175,8 +1274,7 @@ function meView(full) {
         <button class="btn ${pushOn ? 'ghost' : ''}" data-push>${pushOn ? 'Turn off on this device' : '🔔 Turn on notifications'}</button>
         ${pushOn ? '<button class="btn ghost" data-pushtest>Send me a test notification</button>' : ''}
         <label><span>Notify me about</span><select name="notify">
-          <option value="all" ${(S.me.notify || 'all') === 'all' ? 'selected' : ''}>Every message</option>
-          <option value="mentions" ${S.me.notify === 'mentions' ? 'selected' : ''}>Only mentions, announcements and events</option>
+          <option value="all" ${S.me.notify !== 'off' ? 'selected' : ''}>Every message (mute single chats with ⚙️)</option>
           <option value="off" ${S.me.notify === 'off' ? 'selected' : ''}>Nothing</option></select></label>
       </section>
       ${installHintHtml(true)}

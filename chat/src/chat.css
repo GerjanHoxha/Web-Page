@@ -340,3 +340,25 @@ img.photo { display: block; width: min(280px, 100%); height: auto; object-fit: c
 .viewer { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.92); display: grid; place-items: center; padding: calc(10px + var(--safe-t)) 10px calc(10px + var(--safe-b)); }
 .viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .viewer-x { position: absolute; top: calc(12px + var(--safe-t)); right: 12px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--edge); background: rgba(0,0,0,.6); color: #fff; font-size: 1.1rem; }
+
+/* ---------- channel settings, ranks, access ---------- */
+.gear { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--edge); background: rgba(255,255,255,.05); font-size: 1.05rem; line-height: 1; }
+.gear.sm { width: 34px; height: 34px; font-size: .95rem; }
+.online-pill { display: inline-flex; align-items: center; gap: 5px; border: 0; background: rgba(95,191,106,.14); color: #b8f0bf; border-radius: 999px; padding: 1px 8px 1px 6px; font: 700 .74rem var(--body); flex: none; }
+.ch-head small .desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.muted-ico { font-size: .8rem; }
+.rank { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 5px; font: 800 .62rem/1.5 var(--body); letter-spacing: .03em; vertical-align: middle; color: #1a110b; background: #9aa3ad; }
+.rank.r5 { background: linear-gradient(180deg, #ffd36b, #e09a2c); } .rank.r4 { background: #d77bff; } .rank.r3 { background: #5fb3ff; } .rank.r2 { background: #6fd48a; } .rank.r1 { background: #b8ab95; }
+.act small { display: block; color: var(--muted); font-size: .8rem; margin-top: 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { border: 1px solid var(--edge); background: rgba(0,0,0,.3); color: var(--bone); border-radius: 999px; padding: 6px 14px; font-weight: 800; }
+.chip.on { background: linear-gradient(180deg, var(--gold), var(--gold-deep)); color: #2a1a0e; border-color: var(--gold-deep); }
+.rank-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 6px; border-top: 1px solid rgba(90,59,34,.5); }
+.rank-pick span { color: var(--muted); margin-right: 4px; }
+.rank-pick .chip { padding: 4px 11px; }
+.acc { display: flex; flex-direction: column; gap: 12px; }
+.picks { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.picks label.check { padding: 6px 4px; }
+.members li.grp { font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--bronze); padding: 14px 4px 4px; }
+.mrow { display: flex; align-items: center; gap: 10px; padding: 6px 4px; }
+.link-like { width: 100%; background: none; border: 0; text-align: left; font: inherit; }

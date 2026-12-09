@@ -2,7 +2,7 @@
 import { fb, ref, api } from './fb.js';
 
 const listeners = new Set();
-export const call = { room: null, joining: false, muted: false, speaking: new Set(), error: '' };
+export const call = { room: null, joining: false, muted: false, listener: false, speaking: new Set(), error: '' };
 let client = null, mic = null, presence = null, AgoraRTC = null, myAid = 0;
 
 export const onChange = fn => { listeners.add(fn); return () => listeners.delete(fn); };
@@ -36,12 +36,15 @@ export async function join(room, me) {
 
     myAid = grant.uid;
     await client.join(grant.appId, grant.channel, grant.token, grant.uid);
-    mic = await AgoraRTC.createMicrophoneAudioTrack({ AEC: true, ANS: true, AGC: true, encoderConfig: 'speech_standard' });
-    await client.publish([mic]);
-    call.room = room; call.muted = false;
+    call.listener = grant.canSpeak === false;
+    if (!call.listener) {
+      mic = await AgoraRTC.createMicrophoneAudioTrack({ AEC: true, ANS: true, AGC: true, encoderConfig: 'speech_standard' });
+      await client.publish([mic]);
+    }
+    call.room = room; call.muted = call.listener;
 
     presence = ref(`k5chat/voice/${room}/${me.uid}`);
-    await fb.set(presence, { name: me.name, aid: grant.uid, ts: fb.serverTimestamp(), muted: false });
+    await fb.set(presence, { name: me.name, aid: grant.uid, ts: fb.serverTimestamp(), muted: call.listener });
     fb.onDisconnect(presence).remove();
   } catch (error) {
     console.error('[voice]', error);
@@ -60,7 +63,7 @@ export async function leave(silent) {
   mic = null;
   try { await c?.leave(); } catch {}
   await cleanupPresence();
-  call.room = null; call.speaking = new Set(); call.muted = false;
+  call.room = null; call.speaking = new Set(); call.muted = false; call.listener = false;
   if (!silent) changed();
 }
 

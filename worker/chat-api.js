@@ -154,6 +154,10 @@ async function memberInfo(db, uid, env) {
   return { ...member, uid, isMod: role === 'mod' || role === 'king' };
 }
 
+// Channel / voice room access: everyone, or only chosen ranks and players (the king and moderators always can).
+export const allowed = (access, uid, isMod, rank) =>
+  !access || access.who !== 'some' || isMod || Boolean(access.allow?.[uid]) || Boolean(rank && access.ranks?.[rank]);
+
 const canRead = (channel, me) => channel && (!channel.private || me.isMod);
 
 // ---- voice ----
@@ -162,14 +166,16 @@ async function voiceToken(env, user, { room }) {
   if (!appId) throw new HttpError(503, 'Voice is not set up yet.');
   const spec = VOICE_ROOMS[room];
   if (!spec) throw new HttpError(400, 'Unknown voice room.');
-  const me = await memberInfo(database(env), user.uid, env);
+  const db = database(env);
+  const [me, access, rank] = await Promise.all([memberInfo(db, user.uid, env), db.get(`k5chat/roomAccess/${room}`), db.get(`k5chat/ranks/${user.uid}`)]);
   if (spec.mods && !me.isMod) throw new HttpError(403, 'This room is for the council only.');
+  const canSpeak = allowed(access, user.uid, me.isMod, rank);
   const uid = agoraUid(user.uid);
   const channel = `k500-${room}`;
   const token = appCertificate
-    ? await buildRtcToken({ appId, appCertificate, channel, uid, expire: 4 * 3600 })
+    ? await buildRtcToken({ appId, appCertificate, channel, uid, expire: 4 * 3600, publish: canSpeak })
     : null;
-  return { appId, channel, uid, token };
+  return { appId, channel, uid, token, canSpeak };
 }
 
 // ---- notifications ----
@@ -187,18 +193,18 @@ async function notify(env, user, body, ctx) {
   if (done || Date.now() - (msg.ts || 0) > 5 * 60 * 1000) return { sent: 0 };
   await db.put(`k5chat/notified/${id}`, Date.now());
 
-  const [members, roles, bans, pushes] = await Promise.all([
-    db.get('k5chat/members'), db.get('k5chat/roles'), db.get('k5chat/bans'), db.get('k5chat/push')
+  const [members, roles, bans, pushes, muted, left] = await Promise.all([
+    db.get('k5chat/members'), db.get('k5chat/roles'), db.get('k5chat/bans'), db.get('k5chat/push'), db.get('k5chat/chmute'), db.get('k5chat/left')
   ]);
   const isMod = uid => roles?.[uid] === 'mod' || roles?.[uid] === 'king';
   const targets = [];
+  // Every message notifies, except in channels the player muted or left (a mention still gets through).
   for (const [uid, m] of Object.entries(members || {})) {
-    if (uid === msg.uid || bans?.[uid] || !pushes?.[uid]) continue;
+    if (uid === msg.uid || bans?.[uid] || !pushes?.[uid] || m.notify === 'off') continue;
     if (channel?.private && !isMod(uid)) continue;
-    const pref = m.notify || 'all';
-    if (pref === 'off') continue;
-    const wanted = pref === 'all' || channel?.locked || msg.everyone || msg.mentions?.[uid];
-    if (wanted) targets.push(uid);
+    const pinged = msg.everyone || msg.mentions?.[uid];
+    if ((muted?.[uid]?.[ch] || left?.[uid]?.[ch]) && !pinged) continue;
+    targets.push(uid);
   }
   const title = channel?.locked ? `📢 ${msg.name}` : `${msg.name} · #${channel?.name || ch}`;
   const text = msg.text.length > 140 ? msg.text.slice(0, 137) + '…' : msg.text;
