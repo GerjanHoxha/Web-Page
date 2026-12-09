@@ -68,8 +68,24 @@ const S = {
   latest: {}, lastSeen: JSON.parse(localStorage.getItem('k5chat.seen') || '{}'),
   route: { tab: 'c' }, ch: null, msgs: [], reacts: {}, pins: {}, tr: {}, orig: new Set(),
   reply: null, mentionPick: {}, unsubs: [], chUnsubs: [], wantScroll: null, autoTr: localStorage.getItem('k5chat.autoTr') !== 'off',
-  typing: {}, typingSeen: {}, ranks: {}, roomAccess: {}, chmute: {}, left: {}
+  typing: {}, typingSeen: {}, ranks: {}, roomAccess: {}, chmute: {}, left: {}, votes: {}, friends: {}, dmIndex: {}, homeTab: 'msgs'
 };
+// Direct messages live under k5chat/dm/<uidA_uidB>; in the app a DM is the "channel" dm:<other uid>.
+const isDM = id => typeof id === 'string' && id.startsWith('dm:');
+const dmOther = id => id.slice(3);
+const pairOf = other => [S.user.uid, other].sort().join('_');
+const P = (id, kind) => (isDM(id) ? `k5chat/dm/${pairOf(dmOther(id))}/${kind}` : `k5chat/${kind}/${id}`);
+const chan = id => S.channels[id] || (isDM(id) && S.members[dmOther(id)] ? { name: S.members[dmOther(id)].name, icon: '@', dm: true, other: dmOther(id) } : null);
+const canRally = () => isMod() || ['R4', 'R5'].includes(rankOf(S.user?.uid));
+const dmUnread = () => Object.entries(S.dmIndex).filter(([o, d]) => d.from !== S.user.uid && (d.ts || 0) > (S.lastSeen[`dm:${o}`] || 0) && S.ch !== `dm:${o}`).length;
+const friendRequests = () => Object.values(S.friends).filter(v => v === 'got').length;
+const pad2 = n => String(n).padStart(2, '0');
+function countdown(at) {
+  const ms = at - Date.now();
+  if (ms <= 0) return ms > -3600000 ? 'happening now' : 'ended';
+  const t = Math.floor(ms / 1000), d = Math.floor(t / 86400), h = Math.floor(t % 86400 / 3600), m = Math.floor(t % 3600 / 60), sec = t % 60;
+  return `${d ? `${d}d ` : ''}${pad2(h)}:${pad2(m)}:${pad2(sec)}`;
+}
 const RANKS = ['R5', 'R4', 'R3', 'R2', 'R1'];
 const rankOf = uid => S.ranks[uid] || '';
 // Everyone, or only chosen ranks and players (the king and moderators always can).
@@ -297,6 +313,11 @@ function startApp() {
   listen('k5chat/roomAccess', 'roomAccess', update);
   listen(`k5chat/chmute/${uid}`, 'chmute', update);
   listen(`k5chat/left/${uid}`, 'left', update);
+  listen(`k5chat/friends/${uid}`, 'friends', update);
+  listen(`k5chat/dmIndex/${uid}`, 'dmIndex', update);
+  // Live countdowns (events, rallies) tick every second without re-rendering.
+  const ticker = setInterval(() => $$('[data-count]').forEach(el => { const at = Number(el.dataset.count); el.textContent = el.dataset.rally ? (at - Date.now() > 0 ? `in ${countdown(at)}` : 'NOW!') : countdown(at); }), 1000);
+  S.unsubs.push(() => clearInterval(ticker));
   listen('k5chat/events', 'events', update);
   listen('k5chat/rsvp', 'rsvp', update);
 
@@ -367,7 +388,7 @@ function markSeen(id) {
 // ---------- routing ----------
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  const tab = ['c', 'events', 'voice', 'members', 'me'].includes(parts[0]) ? parts[0] : 'c';
+  const tab = ['c', 'events', 'voice', 'members', 'me', 'dm'].includes(parts[0]) ? parts[0] : 'c';
   S.route = { tab, a: parts[1] ? decodeURIComponent(parts[1]) : '', b: parts[2] ? decodeURIComponent(parts[2]) : '' };
   if (tab === 'c' && S.route.a) openChannel(S.route.a, S.route.b);
   else if (S.ch) closeChannel();
@@ -398,6 +419,7 @@ function renderSide() {
   if (!side) return;
   side.innerHTML = `<div class="side-brand"><span class="side-logo">${shieldSvg()}</span><div><b>Kingdom 500</b><small>Viking Rise</small></div></div>
     <div class="side-scroll">
+      <a class="side-item ch ${S.route.tab === 'dm' || isDM(S.ch) ? 'on' : ''}" href="#/dm"><span class="ico">🏠</span><span class="nm">Friends & messages</span>${dmUnread() + friendRequests() ? `<span class="count">${dmUnread() + friendRequests()}</span>` : ''}</a>
       <div class="side-h">Channels ${isKing() ? '<button class="mini" data-newch title="New channel" aria-label="New channel">＋</button>' : ''}</div>
       ${channelListHtml()}
       ${allChannels().some(([id]) => S.left[id]) ? '<button class="side-item ch link-like" data-browse><span class="ico">🧭</span><span class="nm">Rejoin a channel</span></button>' : ''}
@@ -429,12 +451,12 @@ function renderTabs() {
   const t = S.route.tab;
   const inVoice = Object.values(S.voice).reduce((n, r) => n + Object.keys(r || {}).length, 0);
   nav.innerHTML = [
-    ['c', '💬', 'Chat', anyUnread ? '<span class="dot"></span>' : ''],
+    ['c', '💬', 'Chat', anyUnread || dmUnread() || friendRequests() ? '<span class="dot"></span>' : ''],
     ['events', '📅', 'Events', upcomingCount() ? `<span class="pill">${upcomingCount()}</span>` : ''],
     ['voice', '🎙️', 'Voice', inVoice ? `<span class="pill green">${inVoice}</span>` : ''],
     ['members', '👥', 'Members', ''],
     ['me', '⚙️', 'Me', '']
-  ].map(([id, ico, label, extra]) => `<a href="#/${id}" class="${t === id ? 'on' : ''}" ${t === id ? 'aria-current="page"' : ''}><span class="ti">${ico}${extra}</span><span>${label}</span></a>`).join('');
+  ].map(([id, ico, label, extra]) => `<a href="#/${id}" class="${t === id || (id === 'c' && t === 'dm') ? 'on' : ''}" ${t === id ? 'aria-current="page"' : ''}><span class="ti">${ico}${extra}</span><span>${label}</span></a>`).join('');
 }
 
 function renderCallbar() {
@@ -459,6 +481,7 @@ function renderView(full) {
   if (t === 'voice') return voiceView();
   if (t === 'members') return membersView();
   if (t === 'me') return meView(full);
+  if (t === 'dm') return homeView();
 }
 
 // ---------- channels list (phones) ----------
@@ -498,9 +521,10 @@ function openChannel(id, focusId) {
   closeChannel();
   S.ch = id; S.msgs = []; S.reacts = {}; S.pins = {}; S.reply = null; S.loaded = false; S.typing = {}; S.typingSeen = {};
   if (S.channels[id]) localStorage.setItem('k5chat.lastCh', id);
+  S.votes = {};
   S.wantScroll = focusId || 'bottom';
-  const q = fb.query(ref(`k5chat/msgs/${id}`), fb.orderByChild('ts'), fb.limitToLast(100));
-  let reactOff = null;
+  const q = fb.query(ref(P(id, 'msgs')), fb.orderByChild('ts'), fb.limitToLast(100));
+  let reactOff = null, votesOff = null;
   const off = fb.onValue(q, snap => {
     const list = [];
     snap.forEach(c => { list.push({ id: c.key, ...c.val() }); });
@@ -508,21 +532,22 @@ function openChannel(id, focusId) {
     const first = list[0]?.id;
     if (first && reactOff?.first !== first) {
       reactOff?.();
-      reactOff = fb.onValue(fb.query(ref(`k5chat/reacts/${id}`), fb.orderByKey(), fb.startAt(first)), s => { S.reacts = s.val() || {}; renderMsgs(); }, () => {});
+      reactOff = fb.onValue(fb.query(ref(P(id, 'reacts')), fb.orderByKey(), fb.startAt(first)), s => { S.reacts = s.val() || {}; renderMsgs(); }, () => {});
       reactOff.first = first;
+      if (!isDM(id)) { votesOff?.(); votesOff = fb.onValue(fb.query(ref(`k5chat/votes/${id}`), fb.orderByKey(), fb.startAt(first)), s => { S.votes = s.val() || {}; renderMsgs(); }, () => {}); }
     }
     if (list.length) { S.latest[id] = Math.max(S.latest[id] || 0, list[list.length - 1].ts); markSeen(id); }
     renderMsgs(); renderSide(); renderTabs();
   }, err => { S.loaded = true; toast(err.message, true); });
-  const offPins = fb.onValue(ref(`k5chat/pins/${id}`), s => { S.pins = s.val() || {}; renderChatHead(); renderMsgs(); }, () => {});
+  const offPins = isDM(id) ? () => {} : fb.onValue(ref(`k5chat/pins/${id}`), s => { S.pins = s.val() || {}; renderChatHead(); renderMsgs(); }, () => {});
   // Who is typing: remember when each person's typing mark last changed on this device, so clocks don't matter.
-  const offTyping = fb.onValue(ref(`k5chat/typing/${id}`), s => {
+  const offTyping = fb.onValue(ref(P(id, 'typing')), s => {
     const next = s.val() || {}, now = Date.now();
     for (const [uid, t] of Object.entries(next)) if (S.typing[uid]?.ts !== t?.ts) S.typingSeen[uid] = now;
     S.typing = next; renderChatHead();
   }, () => {});
   const typingTick = setInterval(() => { if (typingNames().length || $('.chat-top .typing')) renderChatHead(); }, 2000);
-  S.chUnsubs.push(off, offPins, () => reactOff?.(), offTyping, () => clearInterval(typingTick), () => typingStop(id));
+  S.chUnsubs.push(off, offPins, () => reactOff?.(), () => votesOff?.(), offTyping, () => clearInterval(typingTick), () => typingStop(id));
 }
 function closeChannel() { S.chUnsubs.forEach(f => f()); S.chUnsubs = []; S.ch = null; }
 
@@ -538,14 +563,14 @@ function typingPing() {
   typingIdle = setTimeout(() => typingStop(ch), 5000);
   if (Date.now() - typingAt < 3000 && typingCh === ch) return;
   typingAt = Date.now(); typingCh = ch;
-  const r = ref(`k5chat/typing/${ch}/${S.user.uid}`);
+  const r = ref(`${P(ch, 'typing')}/${S.user.uid}`);
   fb.set(r, { name: S.me.name, ts: fb.serverTimestamp() }).then(() => fb.onDisconnect(r).remove()).catch(() => {});
 }
 function typingStop(ch = typingCh) {
   clearTimeout(typingIdle);
   if (!ch || typingCh !== ch || !typingAt) return;
   typingAt = 0; typingCh = null;
-  fb.remove(ref(`k5chat/typing/${ch}/${S.user.uid}`)).catch(() => {});
+  fb.remove(ref(`${P(ch, 'typing')}/${S.user.uid}`)).catch(() => {});
 }
 function typingHtml() {
   const names = typingNames();
@@ -569,7 +594,7 @@ function openRail() {
   if (wide() || $('.rail-wrap')) return;
   const wrap = document.createElement('div');
   wrap.className = 'rail-wrap';
-  wrap.innerHTML = `<nav class="rail" aria-label="Channels"><div class="rail-logo">${shieldSvg()}</div><div class="rail-sep"></div>${railHtml()}</nav>`;
+  wrap.innerHTML = `<nav class="rail" aria-label="Channels">${railTop()}<div class="rail-sep"></div>${railHtml()}</nav>`;
   wrap.addEventListener('click', e => {
     if (e.target === wrap) return closeRail();
     if (e.target.closest('[data-newch]')) { closeRail(); channelForm(); return; }
@@ -590,7 +615,12 @@ function browseLeft() {
   });
 }
 function closeRail() { $$('.rail-wrap').forEach(w => w.remove()); }
-function renderRail() { const r = $('.rail-wrap .rail'); if (r) r.innerHTML = `<div class="rail-logo">${shieldSvg()}</div><div class="rail-sep"></div>${railHtml()}`; }
+function renderRail() { const r = $('.rail-wrap .rail'); if (r) r.innerHTML = `${railTop()}<div class="rail-sep"></div>${railHtml()}`; }
+// Discord's "home" button: friends and direct messages.
+function railTop() {
+  const n = dmUnread() + friendRequests();
+  return `<a class="rail-ch home ${S.route.tab === 'dm' || isDM(S.ch) ? 'on' : ''} ${n ? 'unread' : ''}" href="#/dm" title="Friends & messages"><span class="circ">${shieldSvg()}${n ? `<span class="rail-badge">${n}</span>` : ''}</span><span class="lbl">Friends</span></a>`;
+}
 
 // Swipe right anywhere in a chat (not on a sideways-scrolling bit) to open the circles.
 function wireSwipe(el) {
@@ -608,21 +638,41 @@ function wireSwipe(el) {
 }
 
 function chatView(full) {
-  const ch = S.channels[S.ch];
+  const ch = chan(S.ch);
   if (!ch) {
     if (Object.keys(S.channels).length) $('#view').innerHTML = `<header class="top"><a class="back" href="#/c">‹</a><h1>Channel not found</h1></header>`;
     return;
   }
-  if (!full && $('#msgs')) { renderChatHead(); renderComposerState(); renderMsgs(); return; }
-  $('#view').innerHTML = `<header class="top chat-top"></header>
+  if (!full && $('#msgs')) { renderChatHead(); renderBanner(); renderComposerState(); renderMsgs(); return; }
+  $('#view').innerHTML = `<header class="top chat-top"></header><div class="banner-slot"></div>
     <div class="msgs scroll" id="msgs" aria-live="polite"></div>
     <div class="composer-wrap"></div>`;
-  renderChatHead(); renderComposer(); renderMsgs();
+  renderChatHead(); renderBanner(); renderComposer(); renderMsgs();
+}
+
+// Countdown to the next event (within a day) at the top of every chat.
+function renderBanner() {
+  const slot = $('.banner-slot');
+  if (!slot) return;
+  const now = Date.now();
+  const next = Object.entries(S.events).filter(([, e]) => e.at > now - 3600000 && e.at < now + 86400000).sort((a, b) => a[1].at - b[1].at)[0];
+  const key = next ? `${next[0]}:${next[1].at}:${next[1].title}` : '';
+  if (slot.dataset.key === key) return;
+  slot.dataset.key = key;
+  slot.innerHTML = next ? `<a class="ev-banner" href="#/events/${next[0]}"><span>📅</span><b>${esc(next[1].title)}</b><span class="ev-count" data-count="${next[1].at}">${countdown(next[1].at)}</span></a>` : '';
 }
 
 function renderChatHead() {
-  const head = $('.chat-top'), ch = S.channels[S.ch];
+  const head = $('.chat-top'), ch = chan(S.ch);
   if (!head || !ch) return;
+  if (ch.dm) {
+    const o = ch.other, typing = typingHtml();
+    head.innerHTML = `<button class="rail-btn" data-rail aria-label="Channels">☰${sortedChannels().some(([id]) => unread(id)) || dmUnread() ? '<span class="dot"></span>' : ''}</button>
+      ${avatar(ch.name, o)}<div class="ch-head"><b>${esc(ch.name)} ${badge(o)}</b><small>${typing || (isOnline(o) ? '<span class="on-dot"></span> online' : 'offline')}</small></div>
+      <a class="gear" href="#/dm" aria-label="All messages">🏠</a>`;
+    $('[data-rail]', head)?.addEventListener('click', openRail);
+    return;
+  }
   const pins = Object.keys(S.pins).length;
   const otherUnread = sortedChannels().some(([id]) => unread(id));
   const typing = typingHtml();
@@ -774,21 +824,21 @@ function renderMsgs() {
     const grouped = prev && prev.uid === m.uid && m.ts - prev.ts < 5 * 60000 && !m.reply && fmtDay(prev.ts) === day;
     const mentioned = m.mentions?.[S.user.uid] || m.everyone;
     const t = msgText(m);
-    const reacts = Object.entries(S.reacts[m.id] || {}).filter(([k, v]) => REACTS[k] && v && Object.keys(v).length);
+    const reacts = Object.entries(S.reacts[m.id] || {}).filter(([k, v]) => REACTS[k] && v && Object.keys(v).length && !(m.rally && k === 'axe'));
     html += `<div class="msg-row ${grouped ? 'grouped' : ''} ${mentioned ? 'mentioned' : ''} ${m.uid === S.user.uid ? 'mine' : ''}" data-id="${m.id}">
       ${grouped ? `<span class="t-side">${fmtTime(m.ts)}</span>` : avatar(m.name, m.uid)}
       <div class="bubble">
         ${grouped ? '' : `<div class="who"><b style="--h:${hue(m.uid)}">${esc(S.members[m.uid]?.name || m.name)}</b>${badge(m.uid)}<time>${fmtTime(m.ts)}</time>${S.pins[m.id] ? '<span class="pinned" title="Pinned">📌</span>' : ''}</div>`}
         ${m.reply ? `<button class="quote" data-go="${esc(m.reply.id)}"><b>${esc(m.reply.name)}</b> ${esc(m.reply.text)}</button>` : ''}
-        ${m.gif ? gifHtml(m) : ''}${m.img ? photoHtml(m) : ''}
-        ${(m.gif && m.text === GIF_TEXT) || (m.img && m.text === PHOTO_TEXT) ? '' : `<div class="text">${t.html}</div>${t.note ? `<div class="tr-note">${t.note}</div>` : ''}`}
+        ${m.gif ? gifHtml(m) : ''}${m.img ? photoHtml(m) : ''}${m.poll ? pollHtml(m) : ''}${m.rally ? rallyHtml(m) : ''}
+        ${(m.gif && m.text === GIF_TEXT) || (m.img && m.text === PHOTO_TEXT) || m.poll || m.rally ? '' : `<div class="text">${t.html}</div>${t.note ? `<div class="tr-note">${t.note}</div>` : ''}`}
         ${reacts.length ? `<div class="reacts">${reacts.map(([k, v]) => `<button class="rx ${v[S.user.uid] ? 'on' : ''}" data-rx="${k}" data-mid="${m.id}">${REACTS[k]} ${Object.keys(v).length}</button>`).join('')}</div>` : ''}
       </div>
       <button class="more" data-more="${m.id}" aria-label="Message options">⋯</button>
     </div>`;
     prev = m;
   }
-  if (!html) html = S.loaded ? `<div class="empty-chat">${esc(S.channels[S.ch]?.icon || '💬')}<p>No messages yet. Say hello!</p></div>` : '<div class="empty-chat"><p>Loading…</p></div>';
+  if (!html) html = S.loaded ? `<div class="empty-chat">${isDM(S.ch) ? '👋' : esc(chan(S.ch)?.icon || '💬')}<p>${isDM(S.ch) ? `This is the start of your chat with ${esc(chan(S.ch)?.name || '')}.` : 'No messages yet. Say hello!'}</p></div>` : '<div class="empty-chat"><p>Loading…</p></div>';
   box.innerHTML = html;
   if (S.wantScroll && S.wantScroll !== 'bottom' && S.loaded) {
     const el = box.querySelector(`[data-id="${CSS.escape(S.wantScroll)}"]`);
@@ -811,6 +861,10 @@ function wireMsgs(box) {
     if (orig) { const id = orig.dataset.orig; S.orig.has(id) ? S.orig.delete(id) : S.orig.add(id); renderMsgs(); return; }
     const go = e.target.closest('[data-go]');
     if (go) { S.wantScroll = go.dataset.go; renderMsgs(); return; }
+    const vote = e.target.closest('[data-vote]');
+    if (vote) return castVote(vote.dataset.mid, vote.dataset.vote);
+    const join = e.target.closest('[data-rallyjoin]');
+    if (join) return toggleReact(join.dataset.rallyjoin, 'axe');
     const ph = e.target.closest('[data-photo]');
     if (ph) return openPhoto(ph.dataset.photo);
     const more = e.target.closest('[data-more]');
@@ -822,7 +876,7 @@ function wireMsgs(box) {
 }
 
 async function toggleReact(id, key) {
-  const r = ref(`k5chat/reacts/${S.ch}/${id}/${key}/${S.user.uid}`);
+  const r = ref(`${P(S.ch, 'reacts')}/${id}/${key}/${S.user.uid}`);
   const on = S.reacts[id]?.[key]?.[S.user.uid];
   try { on ? await fb.remove(r) : await fb.set(r, true); } catch (e) { toast(e.message, true); }
 }
@@ -838,9 +892,9 @@ function msgMenu(id) {
     <div class="acts">
       ${canPost() ? '<button class="act" data-a="reply">↩️ Reply</button>' : ''}
       <button class="act" data-a="copy">📋 Copy text</button>
-      ${mod ? `<button class="act" data-a="pin">${S.pins[id] ? '📌 Unpin' : '📌 Pin'}</button>` : ''}
-      ${mine || mod ? '<button class="act danger" data-a="del">🗑️ Delete message</button>' : ''}
-      ${canModerate ? `<button class="act" data-a="mute1">🔇 Mute ${esc(m.name)} for 1 hour</button><button class="act" data-a="mute24">🔇 Mute for 24 hours</button><button class="act danger" data-a="ban">⛔ Ban ${esc(m.name)}</button>` : ''}
+      ${mod && !isDM(S.ch) ? `<button class="act" data-a="pin">${S.pins[id] ? '📌 Unpin' : '📌 Pin'}</button>` : ''}
+      ${mine || (mod && !isDM(S.ch)) ? '<button class="act danger" data-a="del">🗑️ Delete message</button>' : ''}
+      ${canModerate && !isDM(S.ch) ? `<button class="act" data-a="mute1">🔇 Mute ${esc(m.name)} for 1 hour</button><button class="act" data-a="mute24">🔇 Mute for 24 hours</button><button class="act danger" data-a="ban">⛔ Ban ${esc(m.name)}</button>` : ''}
     </div>`);
   $$('[data-rx]', s).forEach(b => b.onclick = () => { toggleReact(id, b.dataset.rx); closeSheet(); });
   $$('[data-a]', s).forEach(b => b.onclick = async () => {
@@ -854,7 +908,8 @@ function msgMenu(id) {
       }
       if (a === 'del') {
         if (!confirmInline(b, 'delete')) return;
-        await fb.update(ref('k5chat'), { [`msgs/${S.ch}/${id}`]: null, ...(S.pins[id] && mod ? { [`pins/${S.ch}/${id}`]: null } : {}) });
+        if (isDM(S.ch)) await fb.remove(ref(`${P(S.ch, 'msgs')}/${id}`));
+        else await fb.update(ref('k5chat'), { [`msgs/${S.ch}/${id}`]: null, ...(S.pins[id] && mod ? { [`pins/${S.ch}/${id}`]: null } : {}) });
         closeSheet(); return;
       }
       if (a === 'mute1' || a === 'mute24') { await muteUser(m.uid, a === 'mute1' ? 1 : 24); closeSheet(); return; }
@@ -863,21 +918,20 @@ function msgMenu(id) {
   });
 }
 
-const canPost = () => { const ch = S.channels[S.ch]; return ch && (!ch.locked || isMod()) && allowedIn(ch) && !mutedUntil(); };
+const canPost = () => { const ch = chan(S.ch); return ch && (!ch.locked || isMod()) && allowedIn(ch) && !mutedUntil(); };
 
 function renderComposer() {
   const wrap = $('.composer-wrap');
   if (!wrap) return;
   wrap.innerHTML = `<div class="reply-bar" hidden></div><div class="suggest" hidden></div>
-    <form class="composer" autocomplete="off">${S.cfg.photos ? '<button type="button" class="gif-btn ph" data-pic aria-label="Send a photo">📷</button><input type="file" accept="image/*" data-file hidden>' : ''}${S.cfg.gifs ? '<button type="button" class="gif-btn" data-gif aria-label="Send a GIF">GIF</button>' : ''}<textarea id="inp" rows="1" maxlength="1000" placeholder="Message" enterkeyhint="send" autocapitalize="sentences" autocorrect="on" spellcheck="true"></textarea><button class="send" aria-label="Send">➤</button></form>
+    <form class="composer" autocomplete="off"><button type="button" class="gif-btn plus" data-plus aria-label="Photo, GIF, poll or rally">＋</button><input type="file" accept="image/*" data-file hidden><textarea id="inp" rows="1" maxlength="1000" placeholder="Message" enterkeyhint="send" autocapitalize="sentences" autocorrect="on" spellcheck="true"></textarea><button class="send" aria-label="Send">➤</button></form>
     <div class="locked-note" hidden></div>`;
   const form = $('.composer', wrap), inp = $('#inp', wrap);
   const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 140) + 'px'; };
   inp.addEventListener('input', () => { grow(); suggestMentions(inp); inp.value.trim() ? typingPing() : typingStop(); });
   inp.addEventListener('blur', () => typingStop());
-  $('[data-gif]', wrap)?.addEventListener('click', gifPicker);
   const file = $('[data-file]', wrap);
-  $('[data-pic]', wrap)?.addEventListener('click', () => file.click());
+  $('[data-plus]', wrap)?.addEventListener('click', () => plusMenu(file));
   file?.addEventListener('change', () => { const f = file.files?.[0]; file.value = ''; if (f) photoSheet(f); });
   inp.addEventListener('paste', e => {
     const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/'));
@@ -902,7 +956,7 @@ function renderComposer() {
 function renderComposerState() {
   const wrap = $('.composer-wrap');
   if (!wrap) return;
-  const ch = S.channels[S.ch], form = $('.composer', wrap), note = $('.locked-note', wrap), bar = $('.reply-bar', wrap);
+  const ch = chan(S.ch), form = $('.composer', wrap), note = $('.locked-note', wrap), bar = $('.reply-bar', wrap);
   const mu = mutedUntil();
   const blocked = ch?.locked && !isMod() ? `📢 Only the king and moderators can post in ${esc(ch.name)}.`
     : ch && !allowedIn(ch) ? `🔒 Only chosen players can chat in ${esc(ch.name)} (${esc(accessText(ch))}).`
@@ -938,7 +992,8 @@ function suggestMentions(inp) {
   });
 }
 
-async function sendMessage(text, gif, img) {
+async function sendMessage(text, gif, img, extra = {}) {
+  const dm = isDM(S.ch);
   const mentions = {};
   let everyone = false;
   const lower = text.toLowerCase();
@@ -947,23 +1002,30 @@ async function sendMessage(text, gif, img) {
     const at = lower.indexOf(n);
     if (at >= 0 && !/[\p{L}\p{N}_]/u.test(lower.charAt(at + n.length)) && uid !== S.user.uid) mentions[uid] = true;
   }
-  if (isMod() && /@everyone\b/i.test(text)) everyone = true;
+  if (isMod() && !dm && /@everyone\b/i.test(text)) everyone = true;
   if (S.reply && S.msgs.find(x => x.id === S.reply.id)?.uid !== S.user.uid) {
     const ru = S.msgs.find(x => x.id === S.reply.id)?.uid;
     if (ru) mentions[ru] = true;
   }
   const msg = { uid: S.user.uid, name: S.me.name, text: text.slice(0, 1000), ts: fb.serverTimestamp(), lang: S.me.lang };
   if (S.reply) msg.reply = S.reply;
-  if (Object.keys(mentions).length) msg.mentions = mentions;
+  if (Object.keys(mentions).length && !dm) msg.mentions = mentions;
+  if (extra.poll && !dm) msg.poll = extra.poll;
+  if (extra.rally && !dm) msg.rally = extra.rally;
   if (everyone) msg.everyone = true;
   if (gif) msg.gif = { url: gif.url, w: gif.w, h: gif.h };
   if (img) msg.img = { id: img.id, w: img.w, h: img.h };
   S.reply = null; renderComposerState();
   S.wantScroll = 'bottom';
   try {
-    const r = fb.push(ref(`k5chat/msgs/${S.ch}`));
+    const ch = S.ch;
+    const r = fb.push(ref(P(ch, 'msgs')));
     await fb.set(r, msg);
-    api('notify', { ch: S.ch, id: r.key }).catch(() => {});
+    if (dm) {
+      const o = dmOther(ch), me = S.user.uid, last = msg.text.slice(0, 80);
+      fb.update(ref('k5chat/dmIndex'), { [`${me}/${o}`]: { ts: fb.serverTimestamp(), last, from: me }, [`${o}/${me}`]: { ts: fb.serverTimestamp(), last, from: me } }).catch(e => console.warn(e));
+      api('notify', { dm: o, id: r.key }).catch(() => {});
+    } else api('notify', { ch, id: r.key }).catch(() => {});
   } catch (e) {
     toast(/permission/i.test(e.message) ? 'You cannot post here right now.' : e.message, true);
   }
@@ -1020,6 +1082,143 @@ function openPhoto(id) {
   document.body.appendChild(wrap);
 }
 
+// ---------- ➕ menu, polls, rally alerts ----------
+function plusMenu(file) {
+  const dm = isDM(S.ch);
+  const s = sheet(`<div class="acts">
+    ${S.cfg.photos ? '<button class="act" data-p="photo">📷 Photo<small>Send a picture from your phone</small></button>' : ''}
+    ${S.cfg.gifs ? '<button class="act" data-p="gif">🎞️ GIF<small>Search GIPHY</small></button>' : ''}
+    ${!dm ? '<button class="act" data-p="poll">📊 Poll<small>Ask a question, everyone votes</small></button>' : ''}
+    ${!dm && canRally() ? '<button class="act rally-act" data-p="rally">⚔️ Rally alert<small>Urgent ping to every player, even muted ones</small></button>' : ''}
+    <button class="act" data-close>Cancel</button></div>`);
+  $$('[data-p]', s).forEach(b => b.onclick = () => {
+    const what = b.dataset.p; closeSheet();
+    if (what === 'photo') file.click();
+    if (what === 'gif') gifPicker();
+    if (what === 'poll') pollForm();
+    if (what === 'rally') rallyForm();
+  });
+}
+
+function pollForm() {
+  let n = 2;
+  const s = sheet(`<h2>📊 New poll</h2><form class="form poll-form">
+    <label><span>Question</span><input name="q" maxlength="200" required placeholder="e.g. Which time for KvK rally?"></label>
+    <div class="opts"></div><button type="button" class="link" data-more>＋ Add option</button>
+    <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Send poll</button></div></form>`);
+  const opts = $('.opts', s);
+  const add = () => { opts.insertAdjacentHTML('beforeend', `<input name="o${opts.children.length}" maxlength="80" placeholder="Option ${opts.children.length + 1}" ${opts.children.length < 2 ? 'required' : ''}>`); $('[data-more]', s).hidden = opts.children.length >= 6; };
+  add(); add();
+  $('[data-more]', s).onclick = () => { add(); n++; opts.lastElementChild.focus(); };
+  $('form', s).onsubmit = async e => {
+    e.preventDefault();
+    const q = e.target.q.value.trim();
+    const list = $$('input', opts).map(i => i.value.trim()).filter(Boolean).slice(0, 6);
+    if (!q || list.length < 2) { toast('Write a question and at least 2 options.', true); return; }
+    const o = {}; list.forEach((v, i) => { o[`o${i}`] = v; });
+    closeSheet();
+    await sendMessage(`📊 ${q}`, null, null, { poll: { q, o } });
+  };
+}
+
+function pollHtml(m) {
+  const votes = S.votes[m.id] || {};
+  const total = Object.keys(votes).length, mine = votes[S.user.uid];
+  const opts = Object.entries(m.poll.o || {}).sort((a, b) => a[0].localeCompare(b[0]));
+  return `<div class="poll"><div class="poll-q">📊 ${esc(m.poll.q)}</div>
+    ${opts.map(([k, label]) => {
+      const c = Object.values(votes).filter(v => v === k).length, pct = total ? Math.round(c * 100 / total) : 0;
+      return `<button class="poll-opt ${mine === k ? 'on' : ''}" data-vote="${k}" data-mid="${m.id}"><span class="poll-bar" style="width:${pct}%"></span><span class="poll-l">${mine === k ? '✅ ' : ''}${esc(label)}</span><span class="poll-n">${c} · ${pct}%</span></button>`;
+    }).join('')}
+    <div class="poll-foot">${total} vote${total === 1 ? '' : 's'} · tap to vote${mine ? ', tap again to undo' : ''}</div></div>`;
+}
+async function castVote(mid, k) {
+  const r = ref(`k5chat/votes/${S.ch}/${mid}/${S.user.uid}`);
+  try { await fb.set(r, S.votes[mid]?.[S.user.uid] === k ? null : k); } catch (e) { toast(e.message, true); }
+}
+
+function rallyForm() {
+  let mins = 0;
+  const s = sheet(`<h2>⚔️ Rally alert</h2><p class="fine left">Every player gets an urgent notification, even if they muted this chat.</p>
+    <form class="form"><label><span>Target</span><input name="what" maxlength="150" required placeholder="e.g. Enemy city at X:512 Y:330"></label>
+    <span class="fine left">When does the rally start?</span>
+    <div class="chips">${[0, 5, 10, 15, 30].map(v => `<button type="button" class="chip ${v === 0 ? 'on' : ''}" data-m="${v}">${v ? `${v} min` : 'Now'}</button>`).join('')}</div>
+    <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn rally-btn">⚔️ Send rally</button></div></form>`);
+  $$('[data-m]', s).forEach(b => b.onclick = () => { mins = Number(b.dataset.m); $$('[data-m]', s).forEach(x => x.classList.toggle('on', x === b)); });
+  $('form', s).onsubmit = async e => {
+    e.preventDefault();
+    const what = e.target.what.value.trim();
+    if (!what) return;
+    closeSheet();
+    await sendMessage(`⚔️ ${what}`, null, null, { rally: { at: Date.now() + mins * 60000 } });
+  };
+}
+
+function rallyHtml(m) {
+  const at = m.rally.at || m.ts, joined = Object.keys(S.reacts[m.id]?.axe || {}), me = joined.includes(S.user.uid);
+  const soon = at - Date.now() > 0;
+  return `<div class="rally"><div class="rally-h">⚔️ RALLY <span class="rally-t" data-count="${at}" data-rally="1">${soon ? `in ${countdown(at)}` : 'NOW!'}</span></div>
+    <div class="rally-what">${formatText(m.text.replace(/^⚔️\s*/, ''))}</div>
+    <button class="rally-join ${me ? 'on' : ''}" data-rallyjoin="${m.id}">${me ? '✅ You are in' : '🪓 I\'m joining'} · ${joined.length}</button></div>`;
+}
+
+// ---------- friends & direct messages (Discord's home) ----------
+const friendState = uid => S.friends[uid] || '';
+async function addFriend(uid) {
+  const me = S.user.uid;
+  try {
+    if (friendState(uid) === 'got') return acceptFriend(uid);
+    await fb.update(ref('k5chat/friends'), { [`${me}/${uid}`]: 'sent', [`${uid}/${me}`]: 'got' });
+    toast(`Friend request sent to ${S.members[uid]?.name || 'player'}.`);
+  } catch (e) { toast(e.message, true); }
+}
+async function acceptFriend(uid) {
+  const me = S.user.uid;
+  try { await fb.update(ref('k5chat/friends'), { [`${me}/${uid}`]: 'yes', [`${uid}/${me}`]: 'yes' }); toast(`You and ${S.members[uid]?.name || 'player'} are friends now!`); } catch (e) { toast(e.message, true); }
+}
+async function dropFriend(uid) {
+  const me = S.user.uid;
+  try { await fb.update(ref('k5chat/friends'), { [`${me}/${uid}`]: null, [`${uid}/${me}`]: null }); } catch (e) { toast(e.message, true); }
+}
+
+function homeView() {
+  const t = S.homeTab, me = S.user.uid;
+  const people = (filter) => Object.entries(S.members).filter(([uid]) => uid !== me && filter(uid));
+  const row = (uid, m, right, sub) => `<li><div class="mrow"><a class="mrow-main" href="#/c/dm:${uid}"><span class="av-wrap">${avatar(m.name, uid)}<span class="on-dot ${isOnline(uid) ? 'on' : ''}"></span></span><span class="mn"><b>${esc(m.name)} ${badge(uid)}</b><small>${sub}</small></span></a>${right}</div></li>`;
+  let body = '';
+  if (t === 'msgs') {
+    const list = Object.entries(S.dmIndex).filter(([o]) => S.members[o]).sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0));
+    body = list.length ? `<ul class="members dms">${list.map(([o, d]) => {
+      const un = d.from !== me && (d.ts || 0) > (S.lastSeen[`dm:${o}`] || 0);
+      return row(o, S.members[o], `${un ? '<span class="dot"></span>' : ''}<time class="dm-t">${fmtTime(d.ts || Date.now())}</time>`, `${d.from === me ? 'You: ' : ''}${esc(d.last || '')}`);
+    }).join('')}</ul>` : `<div class="empty">💬<p>No messages yet. Open a friend or any player and say hi!</p></div>`;
+  } else if (t === 'friends') {
+    const got = people(u => friendState(u) === 'got'), sent = people(u => friendState(u) === 'sent');
+    const yes = people(u => friendState(u) === 'yes').sort((a, b) => Number(isOnline(b[0])) - Number(isOnline(a[0])) || a[1].name.localeCompare(b[1].name));
+    body = `${got.length ? `<h3 class="sec">Friend requests — ${got.length}</h3><ul class="members">${got.map(([uid, m]) => row(uid, m, `<button class="round-sm ok" data-acc="${uid}" aria-label="Accept">✓</button><button class="round-sm no" data-drop="${uid}" aria-label="Decline">✕</button>`, 'Wants to be your friend')).join('')}</ul>` : ''}
+      <h3 class="sec">Friends — ${yes.length}${yes.length ? ` · ${yes.filter(([u]) => isOnline(u)).length} online` : ''}</h3>
+      ${yes.length ? `<ul class="members">${yes.map(([uid, m]) => row(uid, m, `<a class="round-sm" href="#/c/dm:${uid}" aria-label="Message">💬</a>`, isOnline(uid) ? 'Online' : 'Offline')).join('')}</ul>` : '<p class="fine left">No friends yet. Add some from the "Add friend" tab.</p>'}
+      ${sent.length ? `<h3 class="sec">Sent requests — ${sent.length}</h3><ul class="members">${sent.map(([uid, m]) => row(uid, m, `<button class="link sm" data-drop="${uid}">Cancel</button>`, 'Waiting for an answer')).join('')}</ul>` : ''}`;
+  } else {
+    const q = (S.friendQ || '').toLowerCase();
+    const list = people(u => !friendState(u) || friendState(u) === 'got').filter(([, m]) => !q || m.name.toLowerCase().includes(q)).sort((a, b) => a[1].name.localeCompare(b[1].name));
+    body = `<input id="fq" class="search" type="search" placeholder="Search players by name" value="${esc(S.friendQ || '')}">
+      <ul class="members">${list.map(([uid, m]) => row(uid, m, `<button class="btn sm" data-add="${uid}">${friendState(uid) === 'got' ? 'Accept' : 'Add friend'}</button>`, isOnline(uid) ? 'Online' : 'Offline')).join('') || '<p class="fine left">No players found.</p>'}</ul>`;
+  }
+  const hadFocus = document.activeElement?.id === 'fq';
+  $('#view').innerHTML = `<header class="top"><button class="rail-btn" data-rail aria-label="Channels">☰</button><h1>Friends & messages</h1></header>
+    <div class="home-tabs"><button class="${t === 'msgs' ? 'on' : ''}" data-ht="msgs">💬 Messages${dmUnread() ? ` <span class="pill-in">${dmUnread()}</span>` : ''}</button><button class="${t === 'friends' ? 'on' : ''}" data-ht="friends">👥 Friends${friendRequests() ? ` <span class="pill-in">${friendRequests()}</span>` : ''}</button><button class="${t === 'add' ? 'on' : ''}" data-ht="add">➕ Add</button></div>
+    <div class="scroll pad">${body}</div>`;
+  const v = $('#view');
+  $('[data-rail]', v)?.addEventListener('click', openRail);
+  $$('[data-ht]', v).forEach(b => b.onclick = () => { S.homeTab = b.dataset.ht; homeView(); });
+  $$('[data-acc]', v).forEach(b => b.onclick = () => acceptFriend(b.dataset.acc));
+  $$('[data-drop]', v).forEach(b => b.onclick = () => dropFriend(b.dataset.drop));
+  $$('[data-add]', v).forEach(b => b.onclick = () => addFriend(b.dataset.add));
+  const fq = $('#fq', v);
+  if (fq) { fq.oninput = () => { S.friendQ = fq.value; homeView(); }; if (hadFocus) { const n = $('#fq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
+}
+
 // ---------- GIFs ----------
 function gifPicker() {
   const s = sheet(`<div class="gif-top"><input type="search" placeholder="Search GIFs" enterkeyhint="search" aria-label="Search GIFs"><button class="mini" data-close aria-label="Close">✕</button></div>
@@ -1062,7 +1261,7 @@ async function runTranslations() {
   if (!keys.length) return;
   const ids = keys.map(k => k.slice(lang.length + 1));
   try {
-    const { tr } = await api('translate', { ch, ids, lang });
+    const { tr } = await api('translate', isDM(ch) ? { dm: dmOther(ch), ids, lang } : { ch, ids, lang });
     for (const id of ids) S.tr[`${lang}:${id}`] = tr?.[id] ?? null;
   } catch (e) {
     console.warn('[translate]', e.message);
@@ -1115,7 +1314,7 @@ function eventCard(id, e, focus, past) {
     <div class="ev-date"><b>${dt.getDate()}</b><span>${dt.toLocaleDateString([], { month: 'short' })}</span></div>
     <div class="ev-body">
       <h3>${esc(e.title)}</h3>
-      <p class="ev-when">🕒 ${fmtWhen(e.at)} <span class="ev-in ${live ? 'live' : ''}">${live ? 'happening now' : past ? '' : fmtIn(e.at - Date.now())}</span></p>
+      <p class="ev-when">🕒 ${fmtWhen(e.at)} <span class="ev-in ${live ? 'live' : ''}">${live ? 'happening now' : past ? '' : `⏳ <span data-count="${e.at}">${countdown(e.at)}</span>`}</span></p>
       ${e.desc ? `<p class="ev-desc">${formatText(e.desc)}</p>` : ''}
       <p class="ev-by">Posted by ${esc(e.byName)}</p>
       ${past ? '' : `<div class="rsvp">
@@ -1231,12 +1430,21 @@ function memberSheet(uid) {
   const canMod = isMod() && !me && role !== 'king' && (isKing() || role !== 'mod');
   const s = sheet(`<div class="prof">${avatar(m.name, uid, 'lg')}<div><h2>${esc(m.name)} ${badge(uid)}</h2><p>${role === 'king' ? 'King' : role === 'mod' ? 'Moderator' : 'Member'}${S.ranks[uid] ? ` · ${S.ranks[uid]}` : ''} · ${langName(m.lang)} · ${isOnline(uid) ? '🟢 online' : 'offline'}</p></div></div>
     <div class="acts">
+      ${!me ? `<a class="act" href="#/c/dm:${uid}">💬 Send a message</a>
+        ${friendState(uid) === 'yes' ? '<button class="act" data-f="drop">👥 Friends ✓ (tap to remove)</button>' : friendState(uid) === 'sent' ? '<button class="act" data-f="drop">⏳ Request sent (tap to cancel)</button>' : friendState(uid) === 'got' ? '<button class="act" data-f="acc">✅ Accept friend request</button>' : '<button class="act" data-f="add">➕ Add friend</button>'}` : ''}
       ${isKing() ? `<div class="rank-pick"><span>Rank</span>${RANKS.map(r => `<button class="chip ${S.ranks[uid] === r ? 'on' : ''}" data-rank="${r}">${r}</button>`).join('')}<button class="chip ${!S.ranks[uid] ? 'on' : ''}" data-rank="">None</button></div>` : ''}
       ${isKing() && !me ? (role === 'mod' ? '<button class="act" data-a="unmod">Remove moderator</button>' : '<button class="act" data-a="mod">🛡️ Make moderator</button>') : ''}
       ${canMod ? (mutedUntil(uid) ? '<button class="act" data-a="unmute">🔊 Unmute</button>' : '<button class="act" data-a="mute1">🔇 Mute for 1 hour</button><button class="act" data-a="mute24">🔇 Mute for 24 hours</button>') : ''}
       ${canMod ? '<button class="act danger" data-a="ban">⛔ Ban from the chat</button>' : ''}
       <button class="act" data-close>Close</button>
     </div>`);
+  $$('[data-f]', s).forEach(b => b.onclick = async () => {
+    const f = b.dataset.f; closeSheet();
+    if (f === 'add') await addFriend(uid);
+    if (f === 'acc') await acceptFriend(uid);
+    if (f === 'drop') await dropFriend(uid);
+  });
+  $('a.act', s)?.addEventListener('click', () => closeSheet());
   $$('[data-rank]', s).forEach(b => b.onclick = async () => {
     try { await fb.set(ref(`k5chat/ranks/${uid}`), b.dataset.rank || null); closeSheet(); toast(b.dataset.rank ? `${m.name} is now ${b.dataset.rank}.` : 'Rank removed.'); } catch (e) { toast(e.message, true); }
   });

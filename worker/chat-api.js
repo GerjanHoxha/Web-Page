@@ -183,6 +183,7 @@ async function notify(env, user, body, ctx) {
   if (!env.FCM_VAPID_KEY) return { sent: 0, reason: 'push off' };
   const db = database(env);
   if (body.event) return notifyEvent(env, db, user, String(body.event));
+  if (body.dm) return notifyDm(env, db, user, String(body.dm), String(body.id || ''));
   const ch = String(body.ch || ''), id = String(body.id || '');
   if (!/^[\w-]{1,40}$/.test(ch) || !/^[\w-]{1,40}$/.test(id)) throw new HttpError(400, 'Bad request.');
 
@@ -202,13 +203,34 @@ async function notify(env, user, body, ctx) {
   for (const [uid, m] of Object.entries(members || {})) {
     if (uid === msg.uid || bans?.[uid] || !pushes?.[uid] || m.notify === 'off') continue;
     if (channel?.private && !isMod(uid)) continue;
-    const pinged = msg.everyone || msg.mentions?.[uid];
+    // Rally alerts and mentions get through even in muted or left chats.
+    const pinged = msg.everyone || msg.mentions?.[uid] || msg.rally;
     if ((muted?.[uid]?.[ch] || left?.[uid]?.[ch]) && !pinged) continue;
     targets.push(uid);
+  }
+  if (msg.rally) {
+    const mins = Math.round(((msg.rally.at || 0) - Date.now()) / 60000);
+    return send(env, db, targets, pushes, { title: `⚔️ RALLY · ${msg.name}`, body: `${msg.text.replace(/^⚔️\s*/, '').slice(0, 120)}${mins > 0 ? ` (in ${mins} min)` : ' (now!)'}`, url: `/#/c/${ch}/${id}`, tag: `rally-${id}` });
   }
   const title = channel?.locked ? `📢 ${msg.name}` : `${msg.name} · #${channel?.name || ch}`;
   const text = msg.text.length > 140 ? msg.text.slice(0, 137) + '…' : msg.text;
   return send(env, db, targets, pushes, { title, body: text, url: `/#/c/${ch}/${id}`, tag: `c-${ch}` });
+}
+
+const UID_RE = /^[A-Za-z0-9]{10,128}$/;
+const pairOf = (a, b) => [a, b].sort().join('_');
+
+async function notifyDm(env, db, user, other, id) {
+  if (!UID_RE.test(other) || !/^[\w-]{1,40}$/.test(id) || other === user.uid) throw new HttpError(400, 'Bad request.');
+  const pair = pairOf(user.uid, other);
+  const [msg, done, member, ban, pushes] = await Promise.all([
+    db.get(`k5chat/dm/${pair}/msgs/${id}`), db.get(`k5chat/notified/${id}`), db.get(`k5chat/members/${other}`), db.get(`k5chat/bans/${other}`), db.get(`k5chat/push/${other}`)
+  ]);
+  if (!msg || msg.uid !== user.uid) throw new HttpError(404, 'Message not found.');
+  if (done || Date.now() - (msg.ts || 0) > 5 * 60 * 1000 || !member || ban || member.notify === 'off' || !pushes) return { sent: 0 };
+  await db.put(`k5chat/notified/${id}`, Date.now());
+  const text = msg.text.length > 140 ? msg.text.slice(0, 137) + '…' : msg.text;
+  return send(env, db, [other], { [other]: pushes }, { title: `💬 ${msg.name}`, body: text, url: `/#/c/dm:${user.uid}`, tag: `dm-${user.uid}` });
 }
 
 async function notifyEvent(env, db, user, eventId) {
@@ -273,17 +295,21 @@ async function deliver(env, db, list, payload) {
 }
 
 // ---- translation ----
-async function translate(env, user, { ch, ids, lang }) {
+async function translate(env, user, { ch, dm, ids, lang }) {
   if (!LANGS.includes(lang)) throw new HttpError(400, 'Unknown language.');
-  if (!/^[\w-]{1,40}$/.test(String(ch || '')) || !Array.isArray(ids)) throw new HttpError(400, 'Bad request.');
+  if (dm ? !UID_RE.test(String(dm)) : !/^[\w-]{1,40}$/.test(String(ch || ''))) throw new HttpError(400, 'Bad request.');
+  if (!Array.isArray(ids)) throw new HttpError(400, 'Bad request.');
   ids = [...new Set(ids.map(String).filter(id => /^[\w-]{1,40}$/.test(id)))].sort().slice(0, 20);
   if (!ids.length) return { tr: {} };
   const db = database(env);
   const range = { orderBy: '$key', startAt: ids[0], endAt: ids[ids.length - 1] };
+  // Direct messages: only the two players in the conversation; cached separately.
+  const msgPath = dm ? `k5chat/dm/${pairOf(user.uid, String(dm))}/msgs` : `k5chat/msgs/${ch}`;
+  const trPath = dm ? `k5chat/trdm/${pairOf(user.uid, String(dm))}` : `k5chat/tr/${ch}`;
   const [me, channel, msgs, cache] = await Promise.all([
-    memberInfo(db, user.uid, env), db.get(`k5chat/channels/${ch}`), db.get(`k5chat/msgs/${ch}`, range), db.get(`k5chat/tr/${ch}`, range)
+    memberInfo(db, user.uid, env), dm ? null : db.get(`k5chat/channels/${ch}`), db.get(msgPath, range), db.get(trPath, range)
   ]);
-  if (!canRead(channel, me)) throw new HttpError(403, 'You cannot read this channel.');
+  if (!dm && !canRead(channel, me)) throw new HttpError(403, 'You cannot read this channel.');
   const out = {}, save = {};
   for (const id of ids) {
     const m = msgs?.[id];
@@ -296,7 +322,7 @@ async function translate(env, user, { ch, ids, lang }) {
       if (text) { out[id] = text; save[`${id}/${lang}`] = text.slice(0, 2000); }
     } catch (error) { console.warn('[translate]', error?.message || error); }
   }
-  if (Object.keys(save).length) await db.patch(`k5chat/tr/${ch}`, save);
+  if (Object.keys(save).length) await db.patch(trPath, save);
   return { tr: out };
 }
 
@@ -322,15 +348,17 @@ export async function chatCron(env) {
   if (!serviceAccount(env) || !env.FCM_VAPID_KEY) return;
   const db = database(env);
   const now = Date.now();
-  const soon = await db.get('k5chat/events', { orderBy: 'at', startAt: now, endAt: now + 15 * 60 * 1000 });
+  // Reminders 1 hour and 15 minutes before each event.
+  const soon = await db.get('k5chat/events', { orderBy: 'at', startAt: now, endAt: now + 60 * 60 * 1000 });
   const due = Object.entries(soon || {});
   if (due.length) {
     const [members, bans, pushes, reminded, rsvp] = await Promise.all([
       db.get('k5chat/members'), db.get('k5chat/bans'), db.get('k5chat/push'), db.get('k5chat/reminded'), db.get('k5chat/rsvp')
     ]);
     for (const [id, ev] of due) {
-      if (reminded?.[id]) continue;
-      await db.put(`k5chat/reminded/${id}`, now);
+      const key = ev.at - now <= 15 * 60 * 1000 ? id : `${id}_60`;
+      if (reminded?.[key] || (key !== id && reminded?.[id])) continue;
+      await db.put(`k5chat/reminded/${key}`, now);
       const answers = rsvp?.[id] || {};
       const coming = Object.keys(answers).filter(uid => answers[uid] !== 'no');
       const pool = coming.length ? coming : Object.keys(members || {}).filter(uid => answers[uid] !== 'no');
