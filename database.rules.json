@@ -323,6 +323,21 @@
             "everyone": {
               ".validate": "newData.val() === true && (root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king')"
             },
+            "gif": {
+              ".validate": "newData.hasChildren(['url', 'w', 'h'])",
+              "url": {
+                ".validate": "newData.isString() && newData.val().length <= 300 && newData.val().matches(/^https:\\/\\/(media[0-9]?\\.giphy\\.com|i\\.giphy\\.com)\\/[A-Za-z0-9_\\/.-]+\\.(gif|webp)$/)"
+              },
+              "w": {
+                ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 2000"
+              },
+              "h": {
+                ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 2000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
             "$other": {
               ".validate": false
             }
@@ -421,6 +436,24 @@
           },
           "$other": {
             ".validate": false
+          }
+        }
+      },
+      "typing": {
+        "$ch": {
+          ".read": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && (root.child('k5chat/channels/' + $ch).exists() && (root.child('k5chat/channels/' + $ch + '/private').val() !== true || (root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king')))",
+          "$uid": {
+            ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && (root.child('k5chat/channels/' + $ch).exists() && (root.child('k5chat/channels/' + $ch + '/private').val() !== true || (root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king'))) && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['name', 'ts'])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+            },
+            "ts": {
+              ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         }
       },

@@ -281,3 +281,51 @@ input:focus, select:focus, textarea:focus { border-color: var(--gold-deep); outl
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media (min-width: 900px) { .toast { bottom: 24px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- Discord-style channel circles ---------- */
+.rail-btn { position: relative; flex: none; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--edge); background: rgba(255,255,255,.05); color: var(--gold-light); font-size: 1.2rem; }
+.rail-btn .dot { position: absolute; top: -2px; right: -2px; }
+.head-circ { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 1.15rem; background: var(--wood-light); border: 1px solid var(--edge); }
+.ch-head small { display: flex; align-items: center; gap: 5px; }
+.on-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px rgba(95,191,106,.7); flex: none; }
+.typing { color: var(--gold-light); display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.typing b { color: var(--gold-light); }
+.typing i { width: 5px; height: 5px; border-radius: 50%; background: var(--gold); display: inline-block; animation: blink 1.2s infinite ease-in-out; }
+.typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; margin-right: 3px; }
+@keyframes blink { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+
+.rail-wrap { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,0); transition: background .2s; }
+.rail-wrap.open { background: rgba(0,0,0,.55); }
+.rail { position: absolute; top: 0; bottom: 0; left: 0; width: 92px; padding: calc(12px + var(--safe-t)) 0 calc(12px + var(--safe-b)); background: #0f0a07; border-right: 1px solid var(--edge);
+  display: flex; flex-direction: column; align-items: center; gap: 10px; overflow-y: auto; transform: translateX(-100%); transition: transform .22s ease; box-shadow: 8px 0 30px rgba(0,0,0,.5); }
+.rail-wrap.open .rail { transform: none; }
+.rail-logo { width: 46px; height: 46px; }
+.rail-logo svg { width: 100%; height: 100%; display: block; }
+.rail-sep { width: 36px; height: 2px; border-radius: 2px; background: var(--edge); flex: none; }
+.rail-ch { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; text-decoration: none; color: var(--muted); background: none; border: 0; padding: 0; }
+.rail-ch .circ { position: relative; width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; background: var(--wood); border: 1px solid var(--edge); transition: border-radius .18s, background .18s; }
+.rail-ch .lk { position: absolute; right: -4px; bottom: -4px; font-size: .7rem; }
+.rail-ch .lbl { font-size: .68rem; font-weight: 700; max-width: 84px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-ch::before { content: ''; position: absolute; left: 0; top: 27px; width: 4px; height: 0; border-radius: 0 4px 4px 0; background: var(--gold-light); transform: translateY(-50%); transition: height .18s; }
+.rail-ch.unread::before { height: 10px; }
+.rail-ch.on::before { height: 40px; }
+.rail-ch.on .circ { border-radius: 16px; background: linear-gradient(160deg, var(--gold-deep), var(--bronze)); border-color: var(--gold); }
+.rail-ch.on .lbl, .rail-ch.unread .lbl { color: var(--gold-light); }
+.rail-ch.add .circ { color: var(--green); font-size: 1.4rem; background: transparent; border-style: dashed; }
+
+/* desktop sidebar: round channel icons too */
+.side-item.ch .ico { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--wood); border: 1px solid var(--edge); font-size: .95rem; }
+.side-item.ch.on .ico { border-radius: 10px; border-color: var(--gold-deep); }
+@media (min-width: 900px) { .rail-btn { display: none; } }
+
+/* ---------- GIFs ---------- */
+.gif-btn { flex: none; height: 46px; min-width: 46px; border-radius: 50%; border: 1px solid var(--edge); background: rgba(255,255,255,.05); color: var(--gold-light); font: 800 .78rem var(--body); letter-spacing: .04em; }
+img.gif { display: block; width: min(260px, 100%); height: auto; object-fit: cover; border-radius: 10px; margin-top: 4px; background: rgba(0,0,0,.3); }
+.gif-sheet { height: 80vh; }
+.gif-top { display: flex; gap: 8px; align-items: center; }
+.gif-top input { flex: 1; }
+.gif-grid { flex: 1; min-height: 0; overflow-y: auto; columns: 2 140px; column-gap: 6px; }
+.gif-pick { display: block; width: 100%; padding: 0; margin: 0 0 6px; border: 0; border-radius: 10px; overflow: hidden; background: rgba(0,0,0,.35); break-inside: avoid; }
+.gif-pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gif-note { color: var(--muted); text-align: center; padding: 30px 0; column-span: all; margin: 0; }
+.giphy { text-align: center; font-size: .72rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
