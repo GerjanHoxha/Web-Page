@@ -373,6 +373,30 @@
                 ".validate": false
               }
             },
+            "poll": {
+              ".validate": "newData.hasChildren(['q', 'o'])",
+              "q": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200"
+              },
+              "o": {
+                ".validate": "newData.hasChildren(['o0', 'o1'])",
+                "$opt": {
+                  ".validate": "$opt.matches(/^o[0-5]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
+                }
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "rally": {
+              ".validate": "newData.hasChildren(['at']) && ((root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king') || (root.child('k5chat/ranks/' + auth.uid).val() === 'R4' || root.child('k5chat/ranks/' + auth.uid).val() === 'R5'))",
+              "at": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
             "$other": {
               ".validate": false
             }
@@ -388,6 +412,17 @@
                 ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && (root.child('k5chat/channels/' + $ch).exists() && (root.child('k5chat/channels/' + $ch + '/private').val() !== true || (root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king'))) && auth.uid === $uid && (!newData.exists() || root.child('k5chat/msgs/' + $ch + '/' + $id).exists())",
                 ".validate": "newData.val() === true && $emo.matches(/^(like|love|haha|fire|axe|wow|sad)$/)"
               }
+            }
+          }
+        }
+      },
+      "votes": {
+        "$ch": {
+          ".read": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && (root.child('k5chat/channels/' + $ch).exists() && (root.child('k5chat/channels/' + $ch + '/private').val() !== true || (root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king')))",
+          "$mid": {
+            "$uid": {
+              ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && (root.child('k5chat/channels/' + $ch).exists() && (root.child('k5chat/channels/' + $ch + '/private').val() !== true || (root.child('k5chat/roles/' + auth.uid).val() === 'mod' || root.child('k5chat/roles/' + auth.uid).val() === 'king'))) && auth.uid === $uid",
+              ".validate": "newData.isString() && newData.val().matches(/^o[0-5]$/) && root.child('k5chat/msgs/' + $ch + '/' + $mid + '/poll/o/' + newData.val()).exists()"
             }
           }
         }
@@ -553,6 +588,139 @@
             "$other": {
               ".validate": false
             }
+          }
+        }
+      },
+      "dm": {
+        "$pair": {
+          ".read": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && ($pair.beginsWith(auth.uid + '_') || $pair.endsWith('_' + auth.uid))",
+          ".validate": "$pair.matches(/^[A-Za-z0-9]{10,128}_[A-Za-z0-9]{10,128}$/)",
+          "msgs": {
+            ".indexOn": [
+              "ts"
+            ],
+            "$id": {
+              ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && ($pair.beginsWith(auth.uid + '_') || $pair.endsWith('_' + auth.uid)) && ((!data.exists() && newData.exists()) || (data.exists() && !newData.exists() && data.child('uid').val() === auth.uid))",
+              ".validate": "newData.hasChildren(['uid', 'name', 'text', 'ts', 'lang']) && newData.child('uid').val() === auth.uid && newData.child('ts').val() === now",
+              "uid": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+              },
+              "text": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 1000"
+              },
+              "ts": {
+                ".validate": "newData.isNumber()"
+              },
+              "lang": {
+                ".validate": "newData.isString() && newData.val().matches(/^[a-z]{2,3}$/)"
+              },
+              "reply": {
+                ".validate": "newData.hasChildren(['id', 'name', 'text'])",
+                "id": {
+                  ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+                },
+                "name": {
+                  ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+                },
+                "text": {
+                  ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 140"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "gif": {
+                ".validate": "newData.hasChildren(['url', 'w', 'h'])",
+                "url": {
+                  ".validate": "newData.isString() && newData.val().length <= 300 && newData.val().matches(/^https:\\/\\/(media[0-9]?\\.giphy\\.com|i\\.giphy\\.com)\\/[A-Za-z0-9_\\/.-]+\\.(gif|webp)$/)"
+                },
+                "w": {
+                  ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 2000"
+                },
+                "h": {
+                  ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 2000"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "img": {
+                ".validate": "newData.hasChildren(['id', 'w', 'h'])",
+                "id": {
+                  ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{22}$/)"
+                },
+                "w": {
+                  ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 4000"
+                },
+                "h": {
+                  ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 4000"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "reacts": {
+            "$mid": {
+              "$emo": {
+                "$uid": {
+                  ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && ($pair.beginsWith(auth.uid + '_') || $pair.endsWith('_' + auth.uid)) && auth.uid === $uid",
+                  ".validate": "newData.val() === true && $emo.matches(/^(like|love|haha|fire|axe|wow|sad)$/)"
+                }
+              }
+            }
+          },
+          "typing": {
+            "$uid": {
+              ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && ($pair.beginsWith(auth.uid + '_') || $pair.endsWith('_' + auth.uid)) && auth.uid === $uid",
+              ".validate": "newData.hasChildren(['name', 'ts'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+              },
+              "ts": {
+                ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        }
+      },
+      "dmIndex": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$other": {
+            ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && (auth.uid === $uid || auth.uid === $other)",
+            ".validate": "newData.hasChildren(['ts', 'last', 'from'])",
+            "ts": {
+              ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+            },
+            "last": {
+              ".validate": "newData.isString() && newData.val().length <= 80"
+            },
+            "from": {
+              ".validate": "newData.isString() && (newData.val() === $uid || newData.val() === $other)"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
+      "friends": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$other": {
+            ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && (auth.uid === $uid || auth.uid === $other) && $uid !== $other",
+            ".validate": "(auth.uid === $uid && ((newData.val() === 'sent' && !data.exists()) || (newData.val() === 'yes' && data.val() === 'got'))) || (auth.uid === $other && ((newData.val() === 'got' && !data.exists()) || (newData.val() === 'yes' && data.val() === 'sent')))"
           }
         }
       },
