@@ -1,0 +1,1033 @@
+// Kingdom 500 Chat: the kingdom's own app for chat, events, voice rooms and notifications.
+import './chat.css';
+import { fb, ready, ref, api, serverConfig, authError } from './fb.js';
+import { langName, guessLang, langOptions } from './langs.js';
+import * as voice from './voice.js';
+import * as push from './push.js';
+
+// ---------- helpers ----------
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const app = document.getElementById('app');
+const REACTS = { like: '👍', love: '❤️', haha: '😂', fire: '🔥', axe: '🪓', wow: '😮', sad: '😢' };
+const DEFAULT_CHANNELS = {
+  announce: { name: 'Announcements', icon: '📢', desc: 'News from the king and council', order: 0, locked: true },
+  general: { name: 'General', icon: '💬', desc: 'Talk about anything', order: 1 },
+  war: { name: 'War Room', icon: '⚔️', desc: 'KvK, rallies and battle plans', order: 2 },
+  officers: { name: 'Officers', icon: '🛡️', desc: 'King and moderators only', order: 3, private: true }
+};
+const DEFAULT_ROOMS = { war: { name: 'War Room' }, hall: { name: 'Mead Hall' }, council: { name: 'Council', mods: true } };
+const rooms = () => S.cfg.rooms || DEFAULT_ROOMS;
+const ROOM_ICONS = { war: '⚔️', hall: '🍺', council: '🛡️' };
+const hue = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+const avatar = (name, uid, cls = '') => `<span class="av ${cls}" style="--h:${hue(uid || name)}">${esc((name || '?').trim().charAt(0).toUpperCase())}</span>`;
+const fmtTime = ts => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const fmtDay = ts => {
+  const d = new Date(ts), t = new Date();
+  const y = new Date(); y.setDate(t.getDate() - 1);
+  if (d.toDateString() === t.toDateString()) return 'Today';
+  if (d.toDateString() === y.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+};
+const fmtWhen = ts => new Date(ts).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const fmtIn = ms => {
+  if (ms <= 0) return 'now';
+  const m = Math.round(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  if (d >= 1) return `in ${d}d ${h % 24}h`;
+  if (h >= 1) return `in ${h}h ${m % 60}m`;
+  return `in ${m} min`;
+};
+
+let toastTimer;
+function toast(text, bad) {
+  let t = $('.toast');
+  if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = text; t.classList.toggle('bad', Boolean(bad)); t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+function sheet(html, { onOpen } = {}) {
+  closeSheet();
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet-wrap';
+  wrap.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+  wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) closeSheet(); });
+  document.body.appendChild(wrap);
+  requestAnimationFrame(() => wrap.classList.add('open'));
+  onOpen?.(wrap.firstElementChild);
+  return wrap.firstElementChild;
+}
+function closeSheet() { $$('.sheet-wrap').forEach(w => w.remove()); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+
+// ---------- state ----------
+const S = {
+  user: null, me: null, cfg: {},
+  channels: {}, members: {}, roles: {}, bans: {}, mutes: {}, online: {}, voice: {}, events: {}, rsvp: {},
+  latest: {}, lastSeen: JSON.parse(localStorage.getItem('k5chat.seen') || '{}'),
+  route: { tab: 'c' }, ch: null, msgs: [], reacts: {}, pins: {}, tr: {}, orig: new Set(),
+  reply: null, mentionPick: {}, unsubs: [], chUnsubs: [], wantScroll: null, autoTr: localStorage.getItem('k5chat.autoTr') !== 'off'
+};
+const myRole = () => S.roles[S.user?.uid] || '';
+const isMod = (uid = S.user?.uid) => ['mod', 'king'].includes(S.roles[uid]);
+const isKing = () => myRole() === 'king';
+const mutedUntil = (uid = S.user?.uid) => { const u = S.mutes[uid]?.until || 0; return u > Date.now() ? u : 0; };
+const canRead = ch => ch && (!ch.private || isMod());
+const sortedChannels = () => Object.entries(S.channels).filter(([, c]) => canRead(c)).sort((a, b) => (a[1].order ?? 9) - (b[1].order ?? 9));
+const badge = uid => S.roles[uid] === 'king' ? '<span class="badge king" title="King">👑</span>' : S.roles[uid] === 'mod' ? '<span class="badge mod" title="Moderator">🛡️</span>' : '';
+const isOnline = uid => (S.online[uid]?.ts || 0) > Date.now() - 10 * 60 * 1000;
+
+// ---------- boot ----------
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; refreshInstall(); });
+window.addEventListener('appinstalled', () => { installPrompt = null; refreshInstall(); });
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('/chat/sw.js', { scope: '/chat/' }).catch(err => console.warn('Service worker not registered:', err));
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data?.type === 'open' && e.data.url) location.hash = e.data.url.split('#')[1] || ''; });
+}
+
+loading('Opening the gates…');
+ready.then(() => {
+  serverConfig().then(cfg => { S.cfg = cfg; if (S.me) update(); });
+  fb.onAuthStateChanged(fb.auth, user => {
+    if (user && user.isAnonymous) { fb.signOut(fb.auth); return; }
+    if (S.signingUp) return; // the sign-up form continues once the name is saved
+    S.user = user;
+    stopAll();
+    if (!user) authScreen();
+    else enter();
+  });
+}).catch(error => {
+  console.error(error);
+  app.innerHTML = `<div class="center"><div class="card"><h1 class="brand">Kingdom 500</h1><p>Could not connect. Check your internet, or turn off an ad blocker for this site, then reload.</p><button class="btn" onclick="location.reload()">Try again</button></div></div>`;
+});
+
+function loading(text) {
+  app.innerHTML = `<div class="center"><div class="loader"><div class="shield-spin">${shieldSvg()}</div><p>${esc(text)}</p></div></div>`;
+}
+function shieldSvg() {
+  return '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#7A1E14" stroke="#C9A24E" stroke-width="3"/><path d="M24 3v42M3 24h42" stroke="#E9D9B4" stroke-width="5"/><circle cx="24" cy="24" r="6" fill="#C9A24E" stroke="#3A2618" stroke-width="2"/></svg>';
+}
+
+// ---------- sign in / sign up ----------
+function authScreen(mode = 'in', note = '') {
+  const up = mode === 'up';
+  app.innerHTML = `<div class="center auth">
+    <form class="card auth-card" novalidate>
+      <div class="auth-logo">${shieldSvg()}</div>
+      <h1 class="brand">Kingdom 500</h1>
+      <p class="sub">The kingdom's chat, events and voice rooms</p>
+      <div class="seg" role="tablist">
+        <button type="button" role="tab" class="${up ? '' : 'on'}" data-mode="in" aria-selected="${!up}">Sign in</button>
+        <button type="button" role="tab" class="${up ? 'on' : ''}" data-mode="up" aria-selected="${up}">Create account</button>
+      </div>
+      ${up ? `<label><span>Your in-game name</span><input name="name" maxlength="24" autocomplete="nickname" required></label>` : ''}
+      <label><span>Email</span><input name="email" type="email" autocomplete="email" required></label>
+      <label><span>Password</span><input name="pw" type="password" minlength="6" autocomplete="${up ? 'new-password' : 'current-password'}" required></label>
+      ${up ? `<label><span>Your language</span><select name="lang">${langOptions(guessLang())}</select><small>Messages from other players are translated into this language.</small></label>` : ''}
+      <p class="msg ${note ? '' : 'hidden'}" role="alert">${esc(note)}</p>
+      <button class="btn big" type="submit">${up ? 'Create account' : 'Sign in'}</button>
+      ${up ? '' : '<button class="link" type="button" data-forgot>Forgot password?</button>'}
+      <p class="fine">Same account as the Kingdom 500 website. <a href="/">Back to the website</a></p>
+    </form></div>`;
+  const form = $('form', app);
+  const say = (t, ok) => { const m = $('.msg', form); m.textContent = t; m.classList.remove('hidden'); m.classList.toggle('ok', Boolean(ok)); };
+  $$('[data-mode]', form).forEach(b => b.onclick = () => authScreen(b.dataset.mode));
+  $('[data-forgot]', form)?.addEventListener('click', async () => {
+    const email = form.email.value.trim();
+    if (!email) { say('Type your email first, then tap "Forgot password?".'); return; }
+    try { await fb.sendPasswordResetEmail(fb.auth, email); say('If that email has an account, a reset link is on its way.', true); }
+    catch (e) { say(authError(e)); }
+  });
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const btn = $('button[type=submit]', form);
+    const email = form.email.value.trim(), pw = form.pw.value;
+    if (up && !form.name.value.trim()) { say('Type your in-game name.'); return; }
+    btn.disabled = true; btn.textContent = 'Please wait…';
+    try {
+      if (up) {
+        localStorage.setItem('k5chat.signupLang', form.lang.value);
+        S.signingUp = true;
+        const cred = await fb.createUserWithEmailAndPassword(fb.auth, email, pw);
+        await fb.updateProfile(cred.user, { displayName: form.name.value.trim().slice(0, 24) }).catch(() => {});
+        S.signingUp = false;
+        S.user = cred.user; stopAll(); enter();
+      } else {
+        await fb.signInWithEmailAndPassword(fb.auth, email, pw);
+      }
+    } catch (err) {
+      S.signingUp = false;
+      say(authError(err));
+      btn.disabled = false; btn.textContent = up ? 'Create account' : 'Sign in';
+    }
+  };
+}
+
+// ---------- joining the kingdom ----------
+async function enter() {
+  loading('Checking your shield…');
+  const uid = S.user.uid;
+  try {
+    const [ban, member, role] = await Promise.all([
+      fb.get(ref(`k5chat/bans/${uid}`)), fb.get(ref(`k5chat/members/${uid}`)), fb.get(ref(`k5chat/roles/${uid}`))
+    ]);
+    if (ban.exists()) return bannedScreen(ban.val());
+    if (!role.exists()) await claimCrown(uid);
+    if (!member.exists()) return joinScreen();
+    S.me = { uid, ...member.val() };
+    startApp();
+  } catch (error) {
+    console.error(error);
+    app.innerHTML = `<div class="center"><div class="card"><h1 class="brand">Kingdom 500</h1><p>Could not load your account: ${esc(error.message)}</p><button class="btn" data-retry>Try again</button> <button class="btn ghost" data-out>Sign out</button></div></div>`;
+    $('[data-retry]').onclick = enter; $('[data-out]').onclick = () => fb.signOut(fb.auth);
+  }
+}
+
+// The website's admin account is the king: only it can read the Apply requests.
+async function claimCrown(uid) {
+  try {
+    await fb.get(fb.query(ref('applications'), fb.limitToFirst(1)));
+    await fb.set(ref(`k5chat/roles/${uid}`), 'king');
+  } catch { /* not the king */ }
+}
+
+function joinScreen(note = '') {
+  const name = S.user.displayName || (S.user.email || '').split('@')[0];
+  const lang = localStorage.getItem('k5chat.signupLang') || guessLang();
+  app.innerHTML = `<div class="center auth"><form class="card auth-card" novalidate>
+    <div class="auth-logo">${shieldSvg()}</div>
+    <h1 class="brand">Join the kingdom</h1>
+    <p class="sub">Welcome, ${esc(name)}! One last step.</p>
+    <label><span>Your in-game name</span><input name="name" maxlength="24" value="${esc(name.slice(0, 24))}" required></label>
+    <label><span>Your language</span><select name="lang">${langOptions(lang)}</select><small>You'll read every message in this language.</small></label>
+    <label><span>Kingdom code</span><input name="code" inputmode="numeric" autocomplete="off" placeholder="Ask your king or an R4"><small>Leave empty if you already joined the roster on the website.</small></label>
+    <p class="msg ${note ? '' : 'hidden'}" role="alert">${esc(note)}</p>
+    <button class="btn big" type="submit">Enter Kingdom 500</button>
+    <button class="link" type="button" data-out>Use another account</button>
+  </form></div>`;
+  const form = $('form', app);
+  $('[data-out]', form).onclick = () => fb.signOut(fb.auth);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const btn = $('button[type=submit]', form);
+    const n = form.name.value.trim().slice(0, 24), code = form.code.value.trim();
+    if (!n) return joinScreen('Type your in-game name.');
+    btn.disabled = true; btn.textContent = 'Joining…';
+    const uid = S.user.uid;
+    try {
+      if (code) {
+        try { await fb.set(ref(`rosterJoinKeys/${uid}`), code); }
+        catch { return joinScreen('That kingdom code is wrong.'); }
+      }
+      await fb.set(ref(`k5chat/members/${uid}`), { name: n, lang: form.lang.value, ts: Date.now(), notify: 'mentions' });
+      if (n !== S.user.displayName) fb.updateProfile(S.user, { displayName: n }).catch(() => {});
+      localStorage.removeItem('k5chat.signupLang');
+      enter();
+    } catch (error) {
+      joinScreen(/permission/i.test(error.message) ? 'Enter the kingdom code to join.' : error.message);
+    }
+  };
+}
+
+function bannedScreen(ban) {
+  app.innerHTML = `<div class="center"><div class="card"><h1 class="brand">Banned</h1>
+    <p>You were removed from the Kingdom 500 chat${ban?.reason ? `: ${esc(ban.reason)}` : ''}.</p>
+    <p class="fine">Talk to the king in the game if you think this is a mistake.</p>
+    <button class="btn ghost" data-out>Sign out</button></div></div>`;
+  $('[data-out]').onclick = () => fb.signOut(fb.auth);
+}
+
+// ---------- live data ----------
+function stopAll() {
+  S.unsubs.forEach(f => f()); S.unsubs = [];
+  S.chUnsubs.forEach(f => f()); S.chUnsubs = [];
+  if (voice.call.room) voice.leave();
+}
+
+function listen(path, key, after) {
+  const off = fb.onValue(ref(path), snap => { S[key] = snap.val() || {}; after?.(); }, err => console.warn(`[listen ${path}]`, err.message));
+  S.unsubs.push(off);
+}
+
+let renderQueued = false;
+function update() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    if (S.route.tab === 'c' && !S.ch && wide() && sortedChannels().length) { route(); return; }
+    renderSide(); renderTabs(); renderCallbar(); renderView(false);
+  });
+}
+
+function startApp() {
+  const uid = S.user.uid;
+  shell();
+  listen('k5chat/roles', 'roles', () => { seedChannels(); update(); });
+  listen('k5chat/channels', 'channels', () => { seedChannels(); watchLatest(); update(); });
+  listen('k5chat/members', 'members', () => {
+    const m = S.members[uid];
+    if (!m && S.me) { S.me = null; stopAll(); enter(); return; }
+    if (m) S.me = { uid, ...m };
+    update();
+  });
+  listen('k5chat/bans', 'bans', () => { if (S.bans[uid]) { stopAll(); bannedScreen(S.bans[uid]); } else update(); });
+  listen('k5chat/mutes', 'mutes', update);
+  listen('k5chat/online', 'online', update);
+  listen('k5chat/voice', 'voice', update);
+  listen('k5chat/events', 'events', update);
+  listen('k5chat/rsvp', 'rsvp', update);
+
+  // Online dot: refreshed while the app is open, removed when it closes.
+  const me = ref(`k5chat/online/${uid}`);
+  const offConn = fb.onValue(ref('.info/connected'), snap => {
+    if (snap.val() !== true) return;
+    fb.onDisconnect(me).remove().then(() => fb.set(me, { ts: fb.serverTimestamp() })).catch(() => {});
+  });
+  const beat = setInterval(() => fb.set(me, { ts: fb.serverTimestamp() }).catch(() => {}), 4 * 60 * 1000);
+  S.unsubs.push(offConn, () => clearInterval(beat), () => fb.remove(me).catch(() => {}));
+  S.unsubs.push(voice.onChange(update));
+  const tick = setInterval(() => { if (S.route.tab === 'events') renderView(false); }, 30000);
+  S.unsubs.push(() => clearInterval(tick));
+
+  push.refresh(uid);
+  if (!startApp.wired) { window.addEventListener('hashchange', () => S.me && route()); startApp.wired = true; }
+  route();
+}
+
+let seeding = false;
+async function seedChannels() {
+  if (seeding || !isKing() || Object.keys(S.channels).length) return;
+  seeding = true;
+  try { await fb.update(ref('k5chat/channels'), DEFAULT_CHANNELS); } catch (e) { console.warn(e); }
+}
+
+const latestWatch = {};
+function watchLatest() {
+  for (const [id, ch] of Object.entries(S.channels)) {
+    if (latestWatch[id] || !canRead(ch)) continue;
+    latestWatch[id] = fb.onValue(fb.query(ref(`k5chat/msgs/${id}`), fb.orderByChild('ts'), fb.limitToLast(1)), snap => {
+      snap.forEach(c => { S.latest[id] = c.val().ts; });
+      update();
+    }, () => {});
+    S.unsubs.push(() => { latestWatch[id]?.(); delete latestWatch[id]; });
+  }
+}
+const unread = id => (S.latest[id] || 0) > (S.lastSeen[id] || 0) && S.ch !== id;
+function markSeen(id) {
+  if (!S.latest[id]) return;
+  S.lastSeen[id] = Math.max(S.latest[id], S.lastSeen[id] || 0);
+  localStorage.setItem('k5chat.seen', JSON.stringify(S.lastSeen));
+}
+
+// ---------- routing ----------
+function route() {
+  const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const tab = ['c', 'events', 'voice', 'members', 'me'].includes(parts[0]) ? parts[0] : 'c';
+  S.route = { tab, a: parts[1] ? decodeURIComponent(parts[1]) : '', b: parts[2] ? decodeURIComponent(parts[2]) : '' };
+  if (tab === 'c' && S.route.a) openChannel(S.route.a, S.route.b);
+  else if (S.ch) closeChannel();
+  if (tab === 'c' && !S.route.a && wide()) {
+    const first = S.channels.general ? 'general' : sortedChannels()[0]?.[0];
+    if (first) { location.replace(`#/c/${first}`); return; }
+  }
+  closeSheet();
+  renderSide(); renderTabs(); renderView(true); renderCallbar();
+}
+const wide = () => window.matchMedia('(min-width: 900px)').matches;
+window.matchMedia('(min-width: 900px)').addEventListener('change', () => S.me && route());
+
+// ---------- shell ----------
+function shell() {
+  app.innerHTML = `<div class="shell">
+    <aside class="side" aria-label="Channels"></aside>
+    <main class="main"><div class="callbar" hidden></div><div class="view" id="view"></div></main>
+    <nav class="tabs" aria-label="Sections"></nav>
+  </div>`;
+}
+
+function renderSide() {
+  const side = $('.side');
+  if (!side) return;
+  side.innerHTML = `<div class="side-brand"><span class="side-logo">${shieldSvg()}</span><div><b>Kingdom 500</b><small>Viking Rise</small></div></div>
+    <div class="side-scroll">
+      <div class="side-h">Channels ${isKing() ? '<button class="mini" data-newch title="New channel" aria-label="New channel">＋</button>' : ''}</div>
+      ${channelListHtml()}
+      <div class="side-h">Voice rooms</div>
+      ${Object.entries(rooms()).filter(([, r]) => !r.mods || isMod()).map(([id, r]) => {
+        const people = Object.values(S.voice[id] || {});
+        return `<a class="side-item ${voice.call.room === id ? 'on' : ''}" href="#/voice"><span class="ico">${ROOM_ICONS[id] || '🔊'}</span><span>${esc(r.name)}</span>${people.length ? `<span class="count">${people.length}</span>` : ''}</a>`;
+      }).join('')}
+      <div class="side-h">Kingdom</div>
+      <a class="side-item ${S.route.tab === 'events' ? 'on' : ''}" href="#/events"><span class="ico">📅</span><span>Events</span>${upcomingCount() ? `<span class="count">${upcomingCount()}</span>` : ''}</a>
+      <a class="side-item ${S.route.tab === 'members' ? 'on' : ''}" href="#/members"><span class="ico">👥</span><span>Members</span><span class="count dim">${onlineCount()}</span></a>
+    </div>
+    <a class="side-me ${S.route.tab === 'me' ? 'on' : ''}" href="#/me">${avatar(S.me?.name, S.user?.uid)}<div><b>${esc(S.me?.name)} ${badge(S.user?.uid)}</b><small>${langName(S.me?.lang)} · Settings</small></div></a>`;
+  $('[data-newch]', side)?.addEventListener('click', channelForm);
+}
+
+function channelListHtml() {
+  return sortedChannels().map(([id, c]) => `<a class="side-item ch ${S.ch === id ? 'on' : ''} ${unread(id) ? 'unread' : ''}" href="#/c/${id}">
+    <span class="ico">${esc(c.icon || '#')}</span><span class="nm">${esc(c.name)}</span>${c.private ? '<span class="lock" title="Private">🔒</span>' : ''}${unread(id) ? '<span class="dot" aria-label="New messages"></span>' : ''}</a>`).join('') || '<p class="empty-side">No channels yet.</p>';
+}
+const upcomingCount = () => Object.values(S.events).filter(e => e.at > Date.now() - 3600000).length;
+const onlineCount = () => Object.keys(S.members).filter(isOnline).length;
+
+function renderTabs() {
+  const nav = $('.tabs');
+  if (!nav) return;
+  const anyUnread = sortedChannels().some(([id]) => unread(id));
+  const t = S.route.tab;
+  const inVoice = Object.values(S.voice).reduce((n, r) => n + Object.keys(r || {}).length, 0);
+  nav.innerHTML = [
+    ['c', '💬', 'Chat', anyUnread ? '<span class="dot"></span>' : ''],
+    ['events', '📅', 'Events', upcomingCount() ? `<span class="pill">${upcomingCount()}</span>` : ''],
+    ['voice', '🎙️', 'Voice', inVoice ? `<span class="pill green">${inVoice}</span>` : ''],
+    ['members', '👥', 'Members', ''],
+    ['me', '⚙️', 'Me', '']
+  ].map(([id, ico, label, extra]) => `<a href="#/${id}" class="${t === id ? 'on' : ''}" ${t === id ? 'aria-current="page"' : ''}><span class="ti">${ico}${extra}</span><span>${label}</span></a>`).join('');
+}
+
+function renderCallbar() {
+  const bar = $('.callbar');
+  if (!bar) return;
+  const room = voice.call.room;
+  if (!room || S.route.tab === 'voice') { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.innerHTML = `<a href="#/voice" class="cb-room"><span class="live"></span>${esc(rooms()[room]?.name || room)} · ${Object.keys(S.voice[room] || {}).length} in call</a>
+    <button class="cb-btn" data-mute>${voice.call.muted ? '🔇' : '🎙️'}</button><button class="cb-btn leave" data-leave>Leave</button>`;
+  $('[data-mute]', bar).onclick = () => voice.toggleMute();
+  $('[data-leave]', bar).onclick = () => voice.leave();
+}
+
+function renderView(full) {
+  const view = $('#view');
+  if (!view) return;
+  const t = S.route.tab;
+  view.dataset.tab = t;
+  if (t === 'c') return S.ch ? chatView(full) : channelsView();
+  if (t === 'events') return eventsView();
+  if (t === 'voice') return voiceView();
+  if (t === 'members') return membersView();
+  if (t === 'me') return meView(full);
+}
+
+// ---------- channels list (phones) ----------
+function channelsView() {
+  $('#view').innerHTML = `<header class="top"><h1>Chat</h1>${isKing() ? '<button class="btn sm ghost" data-newch>＋ Channel</button>' : ''}</header>
+    <div class="scroll pad"><div class="ch-list">${sortedChannels().map(([id, c]) => `<a class="ch-card ${unread(id) ? 'unread' : ''}" href="#/c/${id}">
+      <span class="ch-ico">${esc(c.icon || '#')}</span><span class="ch-txt"><b>${esc(c.name)} ${c.private ? '🔒' : ''}</b><small>${esc(c.desc || '')}</small></span>${unread(id) ? '<span class="dot"></span>' : ''}</a>`).join('') || '<p class="empty">No channels yet. The king opens the app once to set them up.</p>'}</div>
+    ${installHintHtml()}</div>`;
+  $('[data-newch]')?.addEventListener('click', channelForm);
+  wireInstall();
+}
+
+function channelForm() {
+  const s = sheet(`<h2>New channel</h2><form class="form">
+    <label><span>Name</span><input name="name" maxlength="24" required></label>
+    <label><span>Icon (one emoji)</span><input name="icon" maxlength="8" value="💬"></label>
+    <label><span>Description</span><input name="desc" maxlength="120"></label>
+    <label class="check"><input type="checkbox" name="locked"> Only moderators can post (like Announcements)</label>
+    <label class="check"><input type="checkbox" name="private"> Private: only moderators can see it</label>
+    <div class="row"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn">Create</button></div></form>`);
+  $('form', s).onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, name = f.name.value.trim();
+    const id = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || `ch-${Date.now().toString(36)}`;
+    if (S.channels[id]) { toast('A channel with that name exists.', true); return; }
+    const order = Math.max(0, ...Object.values(S.channels).map(c => c.order || 0)) + 1;
+    try {
+      await fb.set(ref(`k5chat/channels/${id}`), { name, icon: f.icon.value.trim() || '#', desc: f.desc.value.trim(), order, locked: f.locked.checked, private: f.private.checked });
+      closeSheet(); location.hash = `#/c/${id}`;
+    } catch (err) { toast(err.message, true); }
+  };
+}
+
+// ---------- chat ----------
+function openChannel(id, focusId) {
+  if (S.ch === id) { if (focusId) { S.wantScroll = focusId; renderMsgs(); } return; }
+  closeChannel();
+  S.ch = id; S.msgs = []; S.reacts = {}; S.pins = {}; S.reply = null; S.loaded = false;
+  S.wantScroll = focusId || 'bottom';
+  const q = fb.query(ref(`k5chat/msgs/${id}`), fb.orderByChild('ts'), fb.limitToLast(100));
+  let reactOff = null;
+  const off = fb.onValue(q, snap => {
+    const list = [];
+    snap.forEach(c => { list.push({ id: c.key, ...c.val() }); });
+    S.msgs = list; S.loaded = true;
+    const first = list[0]?.id;
+    if (first && reactOff?.first !== first) {
+      reactOff?.();
+      reactOff = fb.onValue(fb.query(ref(`k5chat/reacts/${id}`), fb.orderByKey(), fb.startAt(first)), s => { S.reacts = s.val() || {}; renderMsgs(); }, () => {});
+      reactOff.first = first;
+    }
+    if (list.length) { S.latest[id] = Math.max(S.latest[id] || 0, list[list.length - 1].ts); markSeen(id); }
+    renderMsgs(); renderSide(); renderTabs();
+  }, err => { S.loaded = true; toast(err.message, true); });
+  const offPins = fb.onValue(ref(`k5chat/pins/${id}`), s => { S.pins = s.val() || {}; renderChatHead(); renderMsgs(); }, () => {});
+  S.chUnsubs.push(off, offPins, () => reactOff?.());
+}
+function closeChannel() { S.chUnsubs.forEach(f => f()); S.chUnsubs = []; S.ch = null; }
+
+function chatView(full) {
+  const ch = S.channels[S.ch];
+  if (!ch) {
+    if (Object.keys(S.channels).length) $('#view').innerHTML = `<header class="top"><a class="back" href="#/c">‹</a><h1>Channel not found</h1></header>`;
+    return;
+  }
+  if (!full && $('#msgs')) { renderChatHead(); renderComposerState(); renderMsgs(); return; }
+  $('#view').innerHTML = `<header class="top chat-top"></header>
+    <div class="msgs scroll" id="msgs" aria-live="polite"></div>
+    <div class="composer-wrap"></div>`;
+  renderChatHead(); renderComposer(); renderMsgs();
+}
+
+function renderChatHead() {
+  const head = $('.chat-top'), ch = S.channels[S.ch];
+  if (!head || !ch) return;
+  const pins = Object.keys(S.pins).length;
+  head.innerHTML = `<a class="back" href="#/c" aria-label="All channels">‹</a>
+    <div class="ch-head"><b>${esc(ch.icon || '#')} ${esc(ch.name)}</b><small>${esc(ch.desc || '')}</small></div>
+    ${pins ? `<button class="btn sm ghost" data-pins>📌 ${pins}</button>` : ''}
+    ${isKing() && S.ch !== 'general' ? '<button class="mini" data-chmenu aria-label="Channel options">⋯</button>' : ''}`;
+  $('[data-pins]', head)?.addEventListener('click', showPins);
+  $('[data-chmenu]', head)?.addEventListener('click', () => {
+    const s = sheet(`<h2>${esc(ch.name)}</h2><div class="acts"><button class="act danger" data-del>🗑️ Delete this channel</button><button class="act" data-close>Cancel</button></div>`);
+    $('[data-del]', s).onclick = async e => {
+      if (!confirmInline(e.currentTarget, 'delete the channel and all its messages')) return;
+      try {
+        await fb.update(ref('k5chat'), { [`channels/${S.ch}`]: null, [`msgs/${S.ch}`]: null, [`pins/${S.ch}`]: null, [`reacts/${S.ch}`]: null });
+        closeSheet(); location.hash = '#/c';
+      } catch (e) { toast(e.message, true); }
+    };
+  });
+}
+
+// Two-tap confirm inside a sheet (no browser pop-ups).
+function confirmInline(btn, text) {
+  if (btn.dataset.confirming) return true;
+  btn.dataset.confirming = '1';
+  btn.textContent = `Tap again to ${text}`;
+  return false;
+}
+
+function showPins() {
+  const list = Object.entries(S.pins).sort((a, b) => b[1].ts - a[1].ts);
+  const s = sheet(`<h2>📌 Pinned</h2><div class="pins">${list.map(([id, p]) => `<button class="pin" data-go="${id}"><b>${esc(p.name)}</b><span>${esc(p.text)}</span><small>pinned by ${esc(p.by)}</small></button>`).join('')}</div><button class="btn ghost" data-close>Close</button>`);
+  $$('[data-go]', s).forEach(b => b.onclick = () => { closeSheet(); S.wantScroll = b.dataset.go; renderMsgs(); });
+}
+
+let reCache = { src: null, re: null };
+const MENTION_RE = () => {
+  if (reCache.src === S.members) return reCache.re;
+  reCache = { src: S.members, re: buildMentionRe() };
+  return reCache.re;
+};
+const buildMentionRe = () => {
+  const names = Object.values(S.members).map(m => m.name).filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!names.length) return null;
+  return new RegExp(`@(${names.map(n => esc(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}|everyone)(?![\\p{L}\\p{N}_])`, 'giu');
+};
+
+function formatText(text) {
+  let h = esc(text);
+  h = h.replace(/\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+  const re = MENTION_RE();
+  if (re) {
+    const mine = esc(S.me?.name || '').toLowerCase();
+    h = h.replace(re, (all, n) => `<span class="mention ${n.toLowerCase() === mine || n.toLowerCase() === 'everyone' ? 'me' : ''}">@${n}</span>`);
+  }
+  return h;
+}
+
+function msgText(m) {
+  const t = S.tr[`${S.me.lang}:${m.id}`];
+  if (typeof t === 'string' && t && !S.orig.has(m.id)) return { html: formatText(t), note: `🌐 Translated from ${langName(m.lang)} · <button class="link sm" data-orig="${m.id}">Show original</button>` };
+  if (typeof t === 'string' && t && S.orig.has(m.id)) return { html: formatText(m.text), note: `<button class="link sm" data-orig="${m.id}">Show translation</button>` };
+  if (t === undefined && needsTr(m)) return { html: formatText(m.text), note: '<span class="tr-wait">🌐 Translating…</span>' };
+  return { html: formatText(m.text), note: '' };
+}
+const needsTr = m => S.autoTr && S.cfg.translate && m.lang && S.me && m.lang !== S.me.lang;
+
+function renderMsgs() {
+  const box = $('#msgs');
+  if (!box) return;
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+  let html = '', prev = null;
+  for (const m of S.msgs) {
+    const day = fmtDay(m.ts);
+    if (!prev || fmtDay(prev.ts) !== day) html += `<div class="day"><span>${day}</span></div>`;
+    const grouped = prev && prev.uid === m.uid && m.ts - prev.ts < 5 * 60000 && !m.reply && fmtDay(prev.ts) === day;
+    const mentioned = m.mentions?.[S.user.uid] || m.everyone;
+    const t = msgText(m);
+    const reacts = Object.entries(S.reacts[m.id] || {}).filter(([k, v]) => REACTS[k] && v && Object.keys(v).length);
+    html += `<div class="msg-row ${grouped ? 'grouped' : ''} ${mentioned ? 'mentioned' : ''} ${m.uid === S.user.uid ? 'mine' : ''}" data-id="${m.id}">
+      ${grouped ? `<span class="t-side">${fmtTime(m.ts)}</span>` : avatar(m.name, m.uid)}
+      <div class="bubble">
+        ${grouped ? '' : `<div class="who"><b style="--h:${hue(m.uid)}">${esc(S.members[m.uid]?.name || m.name)}</b>${badge(m.uid)}<time>${fmtTime(m.ts)}</time>${S.pins[m.id] ? '<span class="pinned" title="Pinned">📌</span>' : ''}</div>`}
+        ${m.reply ? `<button class="quote" data-go="${esc(m.reply.id)}"><b>${esc(m.reply.name)}</b> ${esc(m.reply.text)}</button>` : ''}
+        <div class="text">${t.html}</div>
+        ${t.note ? `<div class="tr-note">${t.note}</div>` : ''}
+        ${reacts.length ? `<div class="reacts">${reacts.map(([k, v]) => `<button class="rx ${v[S.user.uid] ? 'on' : ''}" data-rx="${k}" data-mid="${m.id}">${REACTS[k]} ${Object.keys(v).length}</button>`).join('')}</div>` : ''}
+      </div>
+      <button class="more" data-more="${m.id}" aria-label="Message options">⋯</button>
+    </div>`;
+    prev = m;
+  }
+  if (!html) html = S.loaded ? `<div class="empty-chat">${esc(S.channels[S.ch]?.icon || '💬')}<p>No messages yet. Say hello!</p></div>` : '<div class="empty-chat"><p>Loading…</p></div>';
+  box.innerHTML = html;
+  if (S.wantScroll && S.wantScroll !== 'bottom' && S.loaded) {
+    const el = box.querySelector(`[data-id="${CSS.escape(S.wantScroll)}"]`);
+    if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); }
+    S.wantScroll = null;
+  } else if (S.wantScroll === 'bottom' || nearBottom) {
+    box.scrollTop = box.scrollHeight;
+    if (S.loaded) S.wantScroll = null;
+  }
+  if (!box.dataset.wired) wireMsgs(box);
+  queueTranslations();
+}
+
+function wireMsgs(box) {
+  box.dataset.wired = '1';
+  box.addEventListener('click', e => {
+    const rx = e.target.closest('[data-rx]');
+    if (rx) return toggleReact(rx.dataset.mid, rx.dataset.rx);
+    const orig = e.target.closest('[data-orig]');
+    if (orig) { const id = orig.dataset.orig; S.orig.has(id) ? S.orig.delete(id) : S.orig.add(id); renderMsgs(); return; }
+    const go = e.target.closest('[data-go]');
+    if (go) { S.wantScroll = go.dataset.go; renderMsgs(); return; }
+    const more = e.target.closest('[data-more]');
+    if (more) return msgMenu(more.dataset.more);
+    if (e.target.closest('a')) return;
+    const row = e.target.closest('.msg-row');
+    if (row && !wide() && !window.getSelection()?.toString()) msgMenu(row.dataset.id);
+  });
+}
+
+async function toggleReact(id, key) {
+  const r = ref(`k5chat/reacts/${S.ch}/${id}/${key}/${S.user.uid}`);
+  const on = S.reacts[id]?.[key]?.[S.user.uid];
+  try { on ? await fb.remove(r) : await fb.set(r, true); } catch (e) { toast(e.message, true); }
+}
+
+function msgMenu(id) {
+  const m = S.msgs.find(x => x.id === id);
+  if (!m) return;
+  const mine = m.uid === S.user.uid, mod = isMod();
+  const targetIsMod = ['mod', 'king'].includes(S.roles[m.uid]);
+  const canModerate = mod && !mine && S.roles[m.uid] !== 'king' && (isKing() || !targetIsMod);
+  const s = sheet(`<div class="rx-pick">${Object.entries(REACTS).map(([k, e]) => `<button data-rx="${k}" class="${S.reacts[id]?.[k]?.[S.user.uid] ? 'on' : ''}" aria-label="${k}">${e}</button>`).join('')}</div>
+    <div class="sheet-quote"><b>${esc(m.name)}</b> ${esc(m.text.slice(0, 140))}</div>
+    <div class="acts">
+      ${canPost() ? '<button class="act" data-a="reply">↩️ Reply</button>' : ''}
+      <button class="act" data-a="copy">📋 Copy text</button>
+      ${mod ? `<button class="act" data-a="pin">${S.pins[id] ? '📌 Unpin' : '📌 Pin'}</button>` : ''}
+      ${mine || mod ? '<button class="act danger" data-a="del">🗑️ Delete message</button>' : ''}
+      ${canModerate ? `<button class="act" data-a="mute1">🔇 Mute ${esc(m.name)} for 1 hour</button><button class="act" data-a="mute24">🔇 Mute for 24 hours</button><button class="act danger" data-a="ban">⛔ Ban ${esc(m.name)}</button>` : ''}
+    </div>`);
+  $$('[data-rx]', s).forEach(b => b.onclick = () => { toggleReact(id, b.dataset.rx); closeSheet(); });
+  $$('[data-a]', s).forEach(b => b.onclick = async () => {
+    const a = b.dataset.a;
+    try {
+      if (a === 'reply') { S.reply = { id, name: m.name, text: m.text.slice(0, 140) }; closeSheet(); renderComposerState(); $('#inp')?.focus(); return; }
+      if (a === 'copy') { await navigator.clipboard.writeText(m.text); toast('Copied'); closeSheet(); return; }
+      if (a === 'pin') {
+        await fb.set(ref(`k5chat/pins/${S.ch}/${id}`), S.pins[id] ? null : { name: m.name, text: m.text, ts: Date.now(), by: S.me.name });
+        closeSheet(); return;
+      }
+      if (a === 'del') {
+        if (!confirmInline(b, 'delete')) return;
+        await fb.update(ref('k5chat'), { [`msgs/${S.ch}/${id}`]: null, ...(S.pins[id] && mod ? { [`pins/${S.ch}/${id}`]: null } : {}) });
+        closeSheet(); return;
+      }
+      if (a === 'mute1' || a === 'mute24') { await muteUser(m.uid, a === 'mute1' ? 1 : 24); closeSheet(); return; }
+      if (a === 'ban') { if (!confirmInline(b, `ban ${m.name}`)) return; await banUser(m.uid, m.name); closeSheet(); }
+    } catch (e) { toast(e.message, true); }
+  });
+}
+
+const canPost = () => { const ch = S.channels[S.ch]; return ch && (!ch.locked || isMod()) && !mutedUntil(); };
+
+function renderComposer() {
+  const wrap = $('.composer-wrap');
+  if (!wrap) return;
+  wrap.innerHTML = `<div class="reply-bar" hidden></div><div class="suggest" hidden></div>
+    <form class="composer" autocomplete="off"><textarea id="inp" rows="1" maxlength="1000" placeholder="Message" enterkeyhint="send"></textarea><button class="send" aria-label="Send">➤</button></form>
+    <div class="locked-note" hidden></div>`;
+  const form = $('.composer', wrap), inp = $('#inp', wrap);
+  const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 140) + 'px'; };
+  inp.addEventListener('input', () => { grow(); suggestMentions(inp); });
+  inp.addEventListener('keydown', e => {
+    const sug = $('.suggest:not([hidden]) button.on', wrap);
+    if (sug && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); sug.click(); return; }
+    if (e.key === 'Enter' && !e.shiftKey && wide()) { e.preventDefault(); form.requestSubmit(); }
+  });
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const text = inp.value.trim();
+    if (!text) return;
+    inp.value = ''; grow(); $('.suggest', wrap).hidden = true;
+    await sendMessage(text);
+    inp.focus();
+  };
+  renderComposerState();
+}
+
+function renderComposerState() {
+  const wrap = $('.composer-wrap');
+  if (!wrap) return;
+  const ch = S.channels[S.ch], form = $('.composer', wrap), note = $('.locked-note', wrap), bar = $('.reply-bar', wrap);
+  const mu = mutedUntil();
+  const blocked = ch?.locked && !isMod() ? `📢 Only the king and moderators can post in ${esc(ch.name)}.` : mu ? `🔇 You are muted until ${fmtTime(mu)}.` : '';
+  form.hidden = Boolean(blocked); note.hidden = !blocked; note.innerHTML = blocked;
+  const inp = $('#inp', wrap);
+  if (inp) inp.placeholder = `Message ${ch ? ch.name : ''}`;
+  if (S.reply && !blocked) {
+    bar.hidden = false;
+    bar.innerHTML = `<span>↩️ Replying to <b>${esc(S.reply.name)}</b>: ${esc(S.reply.text.slice(0, 80))}</span><button class="mini" aria-label="Cancel reply">✕</button>`;
+    $('button', bar).onclick = () => { S.reply = null; renderComposerState(); };
+  } else bar.hidden = true;
+}
+
+function suggestMentions(inp) {
+  const box = $('.suggest');
+  const before = inp.value.slice(0, inp.selectionStart);
+  const m = before.match(/@([\p{L}\p{N}_ .-]{0,24})$/u);
+  if (!m) { box.hidden = true; return; }
+  const q = m[1].toLowerCase();
+  const list = Object.entries(S.members).filter(([uid, mm]) => uid !== S.user.uid && mm.name.toLowerCase().startsWith(q)).slice(0, 6);
+  if (isMod() && 'everyone'.startsWith(q)) list.unshift(['everyone', { name: 'everyone' }]);
+  if (!list.length) { box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = list.map(([uid, mm], i) => `<button type="button" class="${i ? '' : 'on'}" data-uid="${uid}">${uid === 'everyone' ? '📣' : avatar(mm.name, uid, 'xs')} ${esc(mm.name)}${uid === 'everyone' ? ' <small>notifies all</small>' : ''}</button>`).join('');
+  $$('button', box).forEach(b => b.onmousedown = b.onclick = e => {
+    e.preventDefault();
+    const name = b.dataset.uid === 'everyone' ? 'everyone' : S.members[b.dataset.uid].name;
+    const start = before.length - m[0].length;
+    inp.value = `${inp.value.slice(0, start)}@${name} ${inp.value.slice(inp.selectionStart)}`;
+    const pos = start + name.length + 2;
+    inp.setSelectionRange(pos, pos); inp.focus(); box.hidden = true;
+  });
+}
+
+async function sendMessage(text) {
+  const mentions = {};
+  let everyone = false;
+  const lower = text.toLowerCase();
+  for (const [uid, m] of Object.entries(S.members)) {
+    const n = `@${m.name.toLowerCase()}`;
+    const at = lower.indexOf(n);
+    if (at >= 0 && !/[\p{L}\p{N}_]/u.test(lower.charAt(at + n.length)) && uid !== S.user.uid) mentions[uid] = true;
+  }
+  if (isMod() && /@everyone\b/i.test(text)) everyone = true;
+  if (S.reply && S.msgs.find(x => x.id === S.reply.id)?.uid !== S.user.uid) {
+    const ru = S.msgs.find(x => x.id === S.reply.id)?.uid;
+    if (ru) mentions[ru] = true;
+  }
+  const msg = { uid: S.user.uid, name: S.me.name, text: text.slice(0, 1000), ts: fb.serverTimestamp(), lang: S.me.lang };
+  if (S.reply) msg.reply = S.reply;
+  if (Object.keys(mentions).length) msg.mentions = mentions;
+  if (everyone) msg.everyone = true;
+  S.reply = null; renderComposerState();
+  S.wantScroll = 'bottom';
+  try {
+    const r = fb.push(ref(`k5chat/msgs/${S.ch}`));
+    await fb.set(r, msg);
+    api('notify', { ch: S.ch, id: r.key }).catch(() => {});
+  } catch (e) {
+    toast(/permission/i.test(e.message) ? 'You cannot post here right now.' : e.message, true);
+  }
+}
+
+// Translations are fetched in small batches and kept for the session.
+let trTimer = null;
+const trPending = new Set();
+function queueTranslations() {
+  if (!S.autoTr || !S.cfg.translate) return;
+  for (const m of S.msgs) {
+    const k = `${S.me.lang}:${m.id}`;
+    if (needsTr(m) && !(k in S.tr) && !trPending.has(k)) trPending.add(k);
+  }
+  if (!trPending.size || trTimer) return;
+  trTimer = setTimeout(runTranslations, 250);
+}
+async function runTranslations() {
+  trTimer = null;
+  const lang = S.me.lang, ch = S.ch;
+  const keys = [...trPending].filter(k => k.startsWith(`${lang}:`)).slice(-20);
+  keys.forEach(k => trPending.delete(k));
+  if (!keys.length) return;
+  const ids = keys.map(k => k.slice(lang.length + 1));
+  try {
+    const { tr } = await api('translate', { ch, ids, lang });
+    for (const id of ids) S.tr[`${lang}:${id}`] = tr?.[id] ?? null;
+  } catch (e) {
+    console.warn('[translate]', e.message);
+    for (const id of ids) S.tr[`${lang}:${id}`] = null;
+  }
+  if (S.ch === ch) renderMsgs();
+  if (trPending.size) trTimer = setTimeout(runTranslations, 300);
+}
+
+// ---------- moderation ----------
+async function muteUser(uid, hours) {
+  await fb.set(ref(`k5chat/mutes/${uid}`), { by: S.user.uid, until: Date.now() + hours * 3600000 });
+  toast(`Muted for ${hours} hour${hours > 1 ? 's' : ''}.`);
+}
+async function banUser(uid, name) {
+  await fb.set(ref(`k5chat/bans/${uid}`), { by: S.user.uid, ts: fb.serverTimestamp(), name: String(name || '').slice(0, 24) });
+  toast(`${name} was banned.`);
+}
+
+// ---------- events ----------
+function eventsView() {
+  const now = Date.now();
+  const all = Object.entries(S.events).sort((a, b) => a[1].at - b[1].at);
+  const upcoming = all.filter(([, e]) => e.at > now - 3600000);
+  const past = all.filter(([, e]) => e.at <= now - 3600000).reverse().slice(0, 10);
+  const focus = S.route.a;
+  $('#view').innerHTML = `<header class="top"><h1>Events</h1>${isMod() ? '<button class="btn sm" data-newev>＋ New event</button>' : ''}</header>
+    <div class="scroll pad">
+      ${upcoming.length ? upcoming.map(([id, e]) => eventCard(id, e, focus === id)).join('') : `<div class="empty">📅<p>No events planned yet.${isMod() ? ' Tap "New event" to plan one.' : ''}</p></div>`}
+      ${past.length ? `<details class="past"><summary>Past events (${past.length})</summary>${past.map(([id, e]) => eventCard(id, e, false, true)).join('')}</details>` : ''}
+    </div>`;
+  $('[data-newev]')?.addEventListener('click', () => eventForm());
+  $$('[data-rsvp]').forEach(b => b.onclick = async () => {
+    const [id, v] = b.dataset.rsvp.split(':');
+    const cur = S.rsvp[id]?.[S.user.uid];
+    try { await fb.set(ref(`k5chat/rsvp/${id}/${S.user.uid}`), cur === v ? null : v); } catch (e) { toast(e.message, true); }
+  });
+  $$('[data-who]').forEach(b => b.onclick = () => whoIsComing(b.dataset.who));
+  $$('[data-evedit]').forEach(b => b.onclick = () => eventForm(b.dataset.evedit));
+  if (focus) $(`[data-ev="${CSS.escape(focus)}"]`)?.scrollIntoView({ block: 'center' });
+}
+
+function eventCard(id, e, focus, past) {
+  const answers = S.rsvp[id] || {};
+  const n = v => Object.values(answers).filter(x => x === v).length;
+  const mine = answers[S.user.uid];
+  const dt = new Date(e.at);
+  const live = e.at <= Date.now() && e.at > Date.now() - 3600000;
+  return `<article class="ev ${focus ? 'flash' : ''} ${past ? 'past' : ''}" data-ev="${id}">
+    <div class="ev-date"><b>${dt.getDate()}</b><span>${dt.toLocaleDateString([], { month: 'short' })}</span></div>
+    <div class="ev-body">
+      <h3>${esc(e.title)}</h3>
+      <p class="ev-when">🕒 ${fmtWhen(e.at)} <span class="ev-in ${live ? 'live' : ''}">${live ? 'happening now' : past ? '' : fmtIn(e.at - Date.now())}</span></p>
+      ${e.desc ? `<p class="ev-desc">${formatText(e.desc)}</p>` : ''}
+      <p class="ev-by">Posted by ${esc(e.byName)}</p>
+      ${past ? '' : `<div class="rsvp">
+        <button data-rsvp="${id}:yes" class="${mine === 'yes' ? 'on yes' : ''}">✅ Going · ${n('yes')}</button>
+        <button data-rsvp="${id}:maybe" class="${mine === 'maybe' ? 'on maybe' : ''}">🤔 Maybe · ${n('maybe')}</button>
+        <button data-rsvp="${id}:no" class="${mine === 'no' ? 'on no' : ''}">❌ Can't · ${n('no')}</button>
+      </div>`}
+      <div class="ev-foot"><button class="link sm" data-who="${id}">See who's coming</button>${isMod() ? `<button class="link sm" data-evedit="${id}">Edit</button>` : ''}</div>
+    </div></article>`;
+}
+
+function whoIsComing(id) {
+  const answers = S.rsvp[id] || {};
+  const group = v => Object.entries(answers).filter(([, x]) => x === v).map(([uid]) => `<li>${avatar(S.members[uid]?.name, uid, 'xs')} ${esc(S.members[uid]?.name || 'Unknown')}</li>`).join('') || '<li class="dim">Nobody yet</li>';
+  sheet(`<h2>${esc(S.events[id]?.title)}</h2><div class="who-grid"><div><h4>✅ Going</h4><ul>${group('yes')}</ul></div><div><h4>🤔 Maybe</h4><ul>${group('maybe')}</ul></div><div><h4>❌ Can't</h4><ul>${group('no')}</ul></div></div><button class="btn ghost" data-close>Close</button>`);
+}
+
+function eventForm(id) {
+  const e = id ? S.events[id] : null;
+  const local = ts => { const d = new Date(ts - new Date(ts).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
+  const def = e ? local(e.at) : local(Math.ceil((Date.now() + 3600000) / 1800000) * 1800000);
+  const s = sheet(`<h2>${e ? 'Edit event' : 'New event'}</h2><form class="form">
+    <label><span>What</span><input name="title" maxlength="80" required placeholder="e.g. KvK rally, Ruins, Alliance war" value="${esc(e?.title || '')}"></label>
+    <label><span>When (your time: ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone || '')})</span><input name="at" type="datetime-local" required value="${def}"></label>
+    <label><span>Details</span><textarea name="desc" maxlength="600" rows="4" placeholder="Where to meet, what to bring, who leads…">${esc(e?.desc || '')}</textarea></label>
+    <p class="fine">Everyone sees the time in their own time zone. Players get a reminder 15 minutes before.</p>
+    <div class="row">${e ? '<button class="btn ghost danger" type="button" data-evdel>Delete</button>' : '<button class="btn ghost" type="button" data-close>Cancel</button>'}<button class="btn">${e ? 'Save' : 'Post event'}</button></div></form>`);
+  $('[data-evdel]', s)?.addEventListener('click', async ev => {
+    if (!confirmInline(ev.currentTarget, 'delete the event')) return;
+    try { await fb.update(ref('k5chat'), { [`events/${id}`]: null, [`rsvp/${id}`]: null }); closeSheet(); } catch (err) { toast(err.message, true); }
+  });
+  $('form', s).onsubmit = async ev => {
+    ev.preventDefault();
+    const f = ev.target, at = new Date(f.at.value).getTime();
+    if (!at) { toast('Pick a date and time.', true); return; }
+    const data = { title: f.title.value.trim(), desc: f.desc.value.trim(), at, by: e?.by || S.user.uid, byName: e?.byName || S.me.name, ts: Date.now() };
+    try {
+      if (id) await fb.set(ref(`k5chat/events/${id}`), data);
+      else {
+        const r = fb.push(ref('k5chat/events'));
+        await fb.set(r, data);
+        api('notify', { event: r.key }).catch(() => {});
+      }
+      closeSheet(); toast(id ? 'Event saved.' : 'Event posted. Everyone gets a notification.');
+    } catch (err) { toast(err.message, true); }
+  };
+}
+
+// ---------- voice ----------
+function voiceView() {
+  const roomList = Object.entries(rooms()).filter(([, r]) => !r.mods || isMod());
+  const cur = voice.call.room;
+  const aidToUid = {};
+  for (const [uid, p] of Object.entries(S.voice[cur] || {})) aidToUid[p.aid] = uid;
+  $('#view').innerHTML = `<header class="top"><h1>Voice rooms</h1></header>
+    <div class="scroll pad">
+      ${!S.cfg.voice ? '<div class="note">🎙️ Voice rooms are almost ready. The king still needs to add the Agora key on the server.</div>' : ''}
+      ${voice.call.error ? `<div class="note bad">${esc(voice.call.error)}</div>` : ''}
+      ${cur ? `<section class="incall">
+        <h2><span class="live"></span> ${esc(rooms()[cur]?.name)}</h2>
+        <div class="people">${Object.entries(S.voice[cur] || {}).map(([uid, p]) => `<div class="person ${voice.call.speaking.has(p.aid) ? 'speaking' : ''}">${avatar(p.name, uid, 'lg')}<span>${esc(p.name)}</span>${p.muted ? '<i class="mic-off">🔇</i>' : ''}</div>`).join('')}</div>
+        <div class="call-ctl"><button class="round ${voice.call.muted ? 'off' : ''}" data-mute aria-label="${voice.call.muted ? 'Unmute' : 'Mute'}">${voice.call.muted ? '🔇' : '🎙️'}</button><button class="round leave" data-leave aria-label="Leave">📞</button></div>
+        <p class="fine">${voice.call.muted ? 'You are muted.' : 'Your microphone is on.'} Keep the app open while you talk.</p>
+      </section>` : ''}
+      <div class="rooms">${roomList.map(([id, r]) => {
+        const people = Object.entries(S.voice[id] || {});
+        return `<article class="room ${cur === id ? 'on' : ''}">
+          <div class="room-head"><span class="room-ico">${ROOM_ICONS[id] || '🔊'}</span><div><h3>${esc(r.name)}${r.mods ? ' 🔒' : ''}</h3><small>${people.length ? `${people.length} talking` : 'Empty'}</small></div>
+          ${cur === id ? '<span class="tag">You are here</span>' : `<button class="btn sm" data-join="${id}" ${!S.cfg.voice || voice.call.joining ? 'disabled' : ''}>${voice.call.joining ? 'Joining…' : 'Join'}</button>`}</div>
+          ${people.length ? `<div class="room-people">${people.map(([uid, p]) => `<span>${avatar(p.name, uid, 'xs')} ${esc(p.name)}${p.muted ? ' 🔇' : ''}</span>`).join('')}</div>` : ''}
+        </article>`;
+      }).join('')}</div>
+    </div>`;
+  $$('[data-join]').forEach(b => b.onclick = () => voice.join(b.dataset.join, { uid: S.user.uid, name: S.me.name }));
+  $('[data-mute]')?.addEventListener('click', () => voice.toggleMute());
+  $('[data-leave]')?.addEventListener('click', () => voice.leave());
+}
+
+// ---------- members ----------
+function membersView() {
+  const q = (S.memberQ || '').toLowerCase();
+  const list = Object.entries(S.members).filter(([, m]) => !q || m.name.toLowerCase().includes(q));
+  const rank = uid => (S.roles[uid] === 'king' ? 0 : S.roles[uid] === 'mod' ? 1 : 2);
+  list.sort((a, b) => rank(a[0]) - rank(b[0]) || Number(isOnline(b[0])) - Number(isOnline(a[0])) || a[1].name.localeCompare(b[1].name));
+  const banned = Object.entries(S.bans);
+  const hadFocus = document.activeElement?.id === 'mq';
+  $('#view').innerHTML = `<header class="top"><h1>Members <small>${Object.keys(S.members).length} · ${onlineCount()} online</small></h1></header>
+    <div class="scroll pad">
+      <input id="mq" class="search" type="search" placeholder="Search players" value="${esc(S.memberQ || '')}">
+      <ul class="members">${list.map(([uid, m]) => `<li><button data-mem="${uid}">${avatar(m.name, uid)}<span class="on-dot ${isOnline(uid) ? 'on' : ''}"></span>
+        <span class="mn"><b>${esc(m.name)} ${badge(uid)}</b><small>${S.roles[uid] === 'king' ? 'King' : S.roles[uid] === 'mod' ? 'Moderator' : 'Member'} · ${langName(m.lang)}${mutedUntil(uid) ? ' · 🔇 muted' : ''}</small></span></button></li>`).join('')}</ul>
+      ${isMod() && banned.length ? `<h3 class="sec">Banned</h3><ul class="members">${banned.map(([uid, b]) => `<li><button data-unban="${uid}">${avatar(b.name || '?', uid)}<span class="mn"><b>${esc(b.name || uid.slice(0, 6))}</b><small>Tap to unban</small></span></button></li>`).join('')}</ul>` : ''}
+    </div>`;
+  const mq = $('#mq');
+  mq.oninput = () => { S.memberQ = mq.value; membersView(); };
+  if (hadFocus) { mq.focus(); mq.setSelectionRange(mq.value.length, mq.value.length); }
+  $$('[data-mem]').forEach(b => b.onclick = () => memberSheet(b.dataset.mem));
+  $$('[data-unban]').forEach(b => b.onclick = async () => {
+    try { await fb.remove(ref(`k5chat/bans/${b.dataset.unban}`)); toast('Unbanned.'); } catch (e) { toast(e.message, true); }
+  });
+}
+
+function memberSheet(uid) {
+  const m = S.members[uid];
+  if (!m) return;
+  const me = uid === S.user.uid, role = S.roles[uid];
+  const canMod = isMod() && !me && role !== 'king' && (isKing() || role !== 'mod');
+  const s = sheet(`<div class="prof">${avatar(m.name, uid, 'lg')}<div><h2>${esc(m.name)} ${badge(uid)}</h2><p>${role === 'king' ? 'King' : role === 'mod' ? 'Moderator' : 'Member'} · ${langName(m.lang)} · ${isOnline(uid) ? '🟢 online' : 'offline'}</p></div></div>
+    <div class="acts">
+      ${isKing() && !me ? (role === 'mod' ? '<button class="act" data-a="unmod">Remove moderator</button>' : '<button class="act" data-a="mod">🛡️ Make moderator</button>') : ''}
+      ${canMod ? (mutedUntil(uid) ? '<button class="act" data-a="unmute">🔊 Unmute</button>' : '<button class="act" data-a="mute1">🔇 Mute for 1 hour</button><button class="act" data-a="mute24">🔇 Mute for 24 hours</button>') : ''}
+      ${canMod ? '<button class="act danger" data-a="ban">⛔ Ban from the chat</button>' : ''}
+      <button class="act" data-close>Close</button>
+    </div>`);
+  $$('[data-a]', s).forEach(b => b.onclick = async () => {
+    const a = b.dataset.a;
+    try {
+      if (a === 'mod') await fb.set(ref(`k5chat/roles/${uid}`), 'mod');
+      if (a === 'unmod') await fb.remove(ref(`k5chat/roles/${uid}`));
+      if (a === 'mute1') await muteUser(uid, 1);
+      if (a === 'mute24') await muteUser(uid, 24);
+      if (a === 'unmute') await fb.remove(ref(`k5chat/mutes/${uid}`));
+      if (a === 'ban') { if (!confirmInline(b, `ban ${m.name}`)) return; await banUser(uid, m.name); }
+      closeSheet();
+    } catch (e) { toast(e.message, true); }
+  });
+}
+
+// ---------- me / settings ----------
+function meView(full) {
+  if (!full && $('#view [data-me]')) return;
+  const pushOn = push.isOn();
+  $('#view').innerHTML = `<header class="top" data-me><h1>Me</h1></header>
+    <div class="scroll pad">
+      <section class="panel prof">${avatar(S.me.name, S.user.uid, 'lg')}<div><h2>${esc(S.me.name)} ${badge(S.user.uid)}</h2><p>${esc(S.user.email || '')}</p></div></section>
+      <section class="panel form">
+        <h3>Profile</h3>
+        <label><span>In-game name</span><input name="name" maxlength="24" value="${esc(S.me.name)}"></label>
+        <label><span>My language</span><select name="lang">${langOptions(S.me.lang)}</select></label>
+        <label class="check"><input type="checkbox" name="autotr" ${S.autoTr ? 'checked' : ''}> Translate messages into my language</label>
+        <button class="btn" data-save>Save</button>
+      </section>
+      <section class="panel form">
+        <h3>Notifications</h3>
+        <p class="fine">${pushOn ? '✅ On for this phone.' : push.isIOS() && !push.isStandalone() ? 'On iPhone, first add the app to your Home Screen (see below), then turn notifications on from the app.' : 'Get a notification when someone mentions you, for announcements and for events.'}</p>
+        <button class="btn ${pushOn ? 'ghost' : ''}" data-push>${pushOn ? 'Turn off on this phone' : '🔔 Turn on notifications'}</button>
+        <label><span>Notify me about</span><select name="notify">
+          <option value="mentions" ${(S.me.notify || 'mentions') === 'mentions' ? 'selected' : ''}>Mentions, announcements and events</option>
+          <option value="all" ${S.me.notify === 'all' ? 'selected' : ''}>Every message</option>
+          <option value="off" ${S.me.notify === 'off' ? 'selected' : ''}>Nothing</option></select></label>
+      </section>
+      ${installHintHtml(true)}
+      <section class="panel">
+        <a class="btn ghost" href="/">🌐 Open the Kingdom 500 website</a>
+        <button class="btn ghost danger" data-out>Sign out</button>
+      </section>
+    </div>`;
+  const v = $('#view');
+  $('[data-save]', v).onclick = async () => {
+    const name = $('[name=name]', v).value.trim().slice(0, 24);
+    if (!name) { toast('Type a name.', true); return; }
+    S.autoTr = $('[name=autotr]', v).checked;
+    localStorage.setItem('k5chat.autoTr', S.autoTr ? 'on' : 'off');
+    try {
+      await fb.update(ref(`k5chat/members/${S.user.uid}`), { name, lang: $('[name=lang]', v).value });
+      if (name !== S.user.displayName) fb.updateProfile(S.user, { displayName: name }).catch(() => {});
+      toast('Saved.');
+    } catch (e) { toast(e.message, true); }
+  };
+  $('[name=notify]', v).onchange = async e => {
+    try { await fb.update(ref(`k5chat/members/${S.user.uid}`), { notify: e.target.value }); toast('Saved.'); } catch (err) { toast(err.message, true); }
+  };
+  $('[data-push]', v).onclick = async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      if (push.isOn()) { await push.disable(S.user.uid); toast('Notifications off for this phone.'); }
+      else { await push.enable(S.user.uid); toast('Notifications are on!'); }
+    } catch (err) { toast(err.message, true); }
+    meView(true);
+  };
+  $('[data-out]', v).onclick = async () => {
+    const uid = S.user.uid;
+    await voice.leave();
+    await push.disable(uid).catch(() => {});
+    await fb.remove(ref(`k5chat/online/${uid}`)).catch(() => {});
+    S.me = null;
+    await fb.signOut(fb.auth);
+    location.hash = '';
+  };
+  wireInstall();
+}
+
+// ---------- install ----------
+function installHintHtml(always) {
+  if (push.isStandalone()) return '';
+  if (!always && localStorage.getItem('k5chat.installHidden')) return '';
+  const ios = push.isIOS();
+  return `<section class="panel install" data-install>
+    <h3>📲 Install the app</h3>
+    ${installPrompt ? '<p class="fine">Add Kingdom 500 Chat to your home screen. It opens like a normal app.</p><button class="btn" data-install-go>Install</button>'
+      : ios ? '<ol class="steps"><li>Tap <b>Share</b> <span aria-hidden="true">⬆</span> in Safari.</li><li>Tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. Open the app from your home screen.</li></ol>'
+      : '<p class="fine">In your browser menu (⋮), tap <b>Install app</b> or <b>Add to Home screen</b>.</p>'}
+    ${always ? '' : '<button class="link sm" data-install-hide>Hide</button>'}
+  </section>`;
+}
+function wireInstall() {
+  $('[data-install-go]')?.addEventListener('click', async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    installPrompt = null; refreshInstall();
+  });
+  $('[data-install-hide]')?.addEventListener('click', () => { localStorage.setItem('k5chat.installHidden', '1'); $('[data-install]')?.remove(); });
+}
+function refreshInstall() { if (S.route.tab === 'me' || (S.route.tab === 'c' && !S.ch)) renderView(true); }
