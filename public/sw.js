@@ -22,6 +22,7 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;        // Firebase, gstatic, fonts, Discord images
+  if (url.pathname === '/chat' || url.pathname.startsWith('/chat/')) return; // the chat app has its own service worker
   if (url.pathname.startsWith('/api/')) return;            // live news
   if (req.headers.has('range') || /\.(mpeg|mp3|mp4|webm)$/i.test(url.pathname)) return; // audio/video streams
 
