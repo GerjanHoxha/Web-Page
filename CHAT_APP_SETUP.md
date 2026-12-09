@@ -60,14 +60,22 @@ in the app under **Me**.
 Create a free DeepL API key at <https://www.deepl.com/pro-api> and add it as the Secret `DEEPL_KEY`. Without it, the free
 Cloudflare translator is used (about 4,000 messages a day on the free plan).
 
+## GIFs (GIPHY)
+
+1. Go to <https://developers.giphy.com/dashboard/>, sign up, click **Create an API Key**, choose **API**, and give it any name.
+2. Copy the key and add it to the `k500-chat` Worker as the Secret `GIPHY_KEY`.
+
+The **GIF** button appears in the message box once the key is set. A new GIPHY key allows 100 searches an hour; searches are
+cached for an hour, so a kingdom rarely reaches that. GIPHY can raise the limit for free if you apply for a production key.
+
 ## How it works
 
 - `chat/index.html`, `chat/src/*`: the app (`vite.chat.config.js`, built to `dist-chat/`). `chat/public/sw.js`: its service worker (offline shell, notifications).
 - `worker/chat-worker.js` + `wrangler.chat.jsonc`: the app's own Worker.
-- `worker/chat-api.js`: `/api/chat/config`, `/api/chat/voice-token`, `/api/chat/notify`, `/api/chat/translate`, plus a cron every
+- `worker/chat-api.js`: `/api/chat/config`, `/api/chat/voice-token`, `/api/chat/notify`, `/api/chat/translate`, `/api/chat/gifs`, plus a cron every
   minute for event reminders (15 minutes before) and queued notifications.
 - Data lives under `k5chat/` in the Realtime Database: `channels`, `members`, `roles` (king/mod), `mutes`, `bans`, `msgs/<channel>`,
-  `reacts`, `pins`, `tr` (cached translations), `events`, `rsvp`, `online`, `voice` (who is in which room), `push` (phone tokens,
+  `reacts`, `pins`, `tr` (cached translations), `events`, `rsvp`, `online`, `typing` (who is typing right now), `voice` (who is in which room), `push` (phone tokens,
   never readable by players), and server-only `queue`, `notified`, `reminded`.
 - Joining needs the kingdom code once (the same `rosterJoinKeys` check as the website roster).
 

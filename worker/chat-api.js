@@ -3,6 +3,7 @@
 //   POST /api/chat/voice-token   Agora token for a voice room (members only)
 //   POST /api/chat/notify        push notifications for a new message or event
 //   POST /api/chat/translate     translate messages into the reader's language (cached)
+//   POST /api/chat/gifs          GIF search through GIPHY (cached for an hour)
 // plus `scheduled` (cron, every minute): event reminders and the push queue.
 //
 // Secrets (Cloudflare → Worker → Settings → Variables and Secrets):
@@ -11,6 +12,7 @@
 //   AGORA_APP_CERTIFICATE     Agora project App Certificate (primary)
 //   FCM_VAPID_KEY             Firebase Cloud Messaging web push key pair (public key)
 //   DEEPL_KEY (optional)      DeepL API key; without it the free Cloudflare AI translator is used.
+//   GIPHY_KEY (optional)      GIPHY API key for the GIF button.
 
 import { verifyIdToken, database, accessToken, projectId, serviceAccount, HttpError } from './google.js';
 import { buildRtcToken, agoraUid } from './agora.js';
@@ -36,6 +38,7 @@ export async function chatApi(request, env, ctx) {
     if (route === 'voice-token') return json(await voiceToken(env, user, body));
     if (route === 'notify') return json(await notify(env, user, body, ctx));
     if (route === 'translate') return json(await translate(env, user, body));
+    if (route === 'gifs') return json(await gifs(env, body, ctx));
     throw new HttpError(404, 'Not found.');
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 500;
@@ -60,8 +63,40 @@ function config(env) {
     translate: Boolean(serviceAccount(env) && (env.AI || env.DEEPL_KEY)),
     server: Boolean(serviceAccount(env)),
     vapidKey: key(env, 'FCM_VAPID_KEY') || null,
+    gifs: Boolean(key(env, 'GIPHY_KEY')),
     rooms: VOICE_ROOMS
   }, 200, { 'Cache-Control': 'public, max-age=60' });
+}
+
+// ---- GIFs ----
+// Only GIPHY media links are kept (the database rules check the same pattern).
+const GIF_URL = /^https:\/\/(media[0-9]?\.giphy\.com|i\.giphy\.com)\/[A-Za-z0-9_/.-]+\.(gif|webp)$/;
+const cleanGif = u => (typeof u === 'string' ? u.split('?')[0] : '');
+
+async function gifs(env, { q }, ctx) {
+  const apiKey = key(env, 'GIPHY_KEY');
+  if (!apiKey) throw new HttpError(503, 'GIFs are not set up yet.');
+  const query = String(q || '').trim().toLowerCase().slice(0, 50);
+  const cacheKey = new Request(`https://k500-gif-cache.invalid/${query ? `s/${encodeURIComponent(query)}` : 'trending'}`);
+  const cache = globalThis.caches?.default;
+  const hit = cache && await cache.match(cacheKey);
+  if (hit) return hit.json();
+  const api = new URL(`https://api.giphy.com/v1/gifs/${query ? 'search' : 'trending'}`);
+  api.search = new URLSearchParams({ api_key: apiKey, limit: '24', rating: 'pg-13', bundle: 'messaging_non_clips', ...(query ? { q: query } : {}) });
+  const res = await fetch(api);
+  if (!res.ok) throw new HttpError(res.status === 429 ? 429 : 502, res.status === 429 ? 'Too many GIF searches right now, try again in a bit.' : 'GIF search failed.');
+  const data = await res.json();
+  const list = [];
+  for (const g of data.data || []) {
+    const full = g.images?.fixed_width, small = g.images?.fixed_width_small || full;
+    const url = cleanGif(full?.webp) || cleanGif(full?.url);
+    const preview = cleanGif(small?.webp) || cleanGif(small?.url) || url;
+    const w = Number(full?.width), h = Number(full?.height);
+    if (GIF_URL.test(url) && w > 0 && h > 0 && w <= 2000 && h <= 2000) list.push({ id: g.id, url, preview, w, h, title: String(g.title || '').slice(0, 80) });
+  }
+  const out = { gifs: list };
+  if (cache) ctx?.waitUntil?.(cache.put(cacheKey, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' } })));
+  return out;
 }
 
 // ---- who is this? ----

@@ -67,8 +67,10 @@ const S = {
   channels: {}, members: {}, roles: {}, bans: {}, mutes: {}, online: {}, voice: {}, events: {}, rsvp: {},
   latest: {}, lastSeen: JSON.parse(localStorage.getItem('k5chat.seen') || '{}'),
   route: { tab: 'c' }, ch: null, msgs: [], reacts: {}, pins: {}, tr: {}, orig: new Set(),
-  reply: null, mentionPick: {}, unsubs: [], chUnsubs: [], wantScroll: null, autoTr: localStorage.getItem('k5chat.autoTr') !== 'off'
+  reply: null, mentionPick: {}, unsubs: [], chUnsubs: [], wantScroll: null, autoTr: localStorage.getItem('k5chat.autoTr') !== 'off',
+  typing: {}, typingSeen: {}
 };
+const GIF_TEXT = '🎞️ GIF';
 const myRole = () => S.roles[S.user?.uid] || '';
 const isMod = (uid = S.user?.uid) => ['mod', 'king'].includes(S.roles[uid]);
 const isKing = () => myRole() === 'king';
@@ -257,8 +259,8 @@ function update() {
   renderQueued = true;
   requestAnimationFrame(() => {
     renderQueued = false;
-    if (S.route.tab === 'c' && !S.ch && wide() && sortedChannels().length) { route(); return; }
-    renderSide(); renderTabs(); renderCallbar(); renderView(false);
+    if (S.route.tab === 'c' && !S.ch && sortedChannels().length) { route(); return; }
+    renderSide(); renderTabs(); renderCallbar(); renderView(false); renderRail();
   });
 }
 
@@ -329,11 +331,13 @@ function route() {
   S.route = { tab, a: parts[1] ? decodeURIComponent(parts[1]) : '', b: parts[2] ? decodeURIComponent(parts[2]) : '' };
   if (tab === 'c' && S.route.a) openChannel(S.route.a, S.route.b);
   else if (S.ch) closeChannel();
-  if (tab === 'c' && !S.route.a && wide()) {
-    const first = S.channels.general ? 'general' : sortedChannels()[0]?.[0];
+  if (tab === 'c' && !S.route.a) {
+    const last = localStorage.getItem('k5chat.lastCh');
+    const readable = sortedChannels().map(([id]) => id);
+    const first = readable.includes(last) ? last : readable.includes('general') ? 'general' : readable[0];
     if (first) { location.replace(`#/c/${first}`); return; }
   }
-  closeSheet();
+  closeSheet(); closeRail();
   renderSide(); renderTabs(); renderView(true); renderCallbar();
 }
 const wide = () => window.matchMedia('(min-width: 900px)').matches;
@@ -346,6 +350,7 @@ function shell() {
     <main class="main"><div class="callbar" hidden></div><div class="view" id="view"></div></main>
     <nav class="tabs" aria-label="Sections"></nav>
   </div>`;
+  wireSwipe($('.main'));
 }
 
 function renderSide() {
@@ -449,7 +454,8 @@ function channelForm() {
 function openChannel(id, focusId) {
   if (S.ch === id) { if (focusId) { S.wantScroll = focusId; renderMsgs(); } return; }
   closeChannel();
-  S.ch = id; S.msgs = []; S.reacts = {}; S.pins = {}; S.reply = null; S.loaded = false;
+  S.ch = id; S.msgs = []; S.reacts = {}; S.pins = {}; S.reply = null; S.loaded = false; S.typing = {}; S.typingSeen = {};
+  if (S.channels[id]) localStorage.setItem('k5chat.lastCh', id);
   S.wantScroll = focusId || 'bottom';
   const q = fb.query(ref(`k5chat/msgs/${id}`), fb.orderByChild('ts'), fb.limitToLast(100));
   let reactOff = null;
@@ -467,9 +473,88 @@ function openChannel(id, focusId) {
     renderMsgs(); renderSide(); renderTabs();
   }, err => { S.loaded = true; toast(err.message, true); });
   const offPins = fb.onValue(ref(`k5chat/pins/${id}`), s => { S.pins = s.val() || {}; renderChatHead(); renderMsgs(); }, () => {});
-  S.chUnsubs.push(off, offPins, () => reactOff?.());
+  // Who is typing: remember when each person's typing mark last changed on this device, so clocks don't matter.
+  const offTyping = fb.onValue(ref(`k5chat/typing/${id}`), s => {
+    const next = s.val() || {}, now = Date.now();
+    for (const [uid, t] of Object.entries(next)) if (S.typing[uid]?.ts !== t?.ts) S.typingSeen[uid] = now;
+    S.typing = next; renderChatHead();
+  }, () => {});
+  const typingTick = setInterval(() => { if (typingNames().length || $('.chat-top .typing')) renderChatHead(); }, 2000);
+  S.chUnsubs.push(off, offPins, () => reactOff?.(), offTyping, () => clearInterval(typingTick), () => typingStop(id));
 }
 function closeChannel() { S.chUnsubs.forEach(f => f()); S.chUnsubs = []; S.ch = null; }
+
+// ---------- typing ----------
+const typingNames = () => Object.entries(S.typing)
+  .filter(([uid]) => uid !== S.user?.uid && Date.now() - (S.typingSeen[uid] || 0) < 7000)
+  .map(([uid, t]) => S.members[uid]?.name || t.name);
+let typingAt = 0, typingIdle = null, typingCh = null;
+function typingPing() {
+  const ch = S.ch;
+  if (!ch || !canPost()) return;
+  clearTimeout(typingIdle);
+  typingIdle = setTimeout(() => typingStop(ch), 5000);
+  if (Date.now() - typingAt < 3000 && typingCh === ch) return;
+  typingAt = Date.now(); typingCh = ch;
+  const r = ref(`k5chat/typing/${ch}/${S.user.uid}`);
+  fb.set(r, { name: S.me.name, ts: fb.serverTimestamp() }).then(() => fb.onDisconnect(r).remove()).catch(() => {});
+}
+function typingStop(ch = typingCh) {
+  clearTimeout(typingIdle);
+  if (!ch || typingCh !== ch || !typingAt) return;
+  typingAt = 0; typingCh = null;
+  fb.remove(ref(`k5chat/typing/${ch}/${S.user.uid}`)).catch(() => {});
+}
+function typingHtml() {
+  const names = typingNames();
+  if (!names.length) return '';
+  const who = names.length === 1 ? `<b>${esc(names[0])}</b> is typing` : names.length === 2 ? `<b>${esc(names[0])}</b> and <b>${esc(names[1])}</b> are typing` : `${names.length} people are typing`;
+  return `<span class="typing"><i></i><i></i><i></i> ${who}</span>`;
+}
+const channelOnline = id => {
+  const ch = S.channels[id];
+  return Object.keys(S.members).filter(uid => isOnline(uid) && (!ch?.private || isMod(uid))).length;
+};
+
+// ---------- channel circles (swipe from the left on phones) ----------
+function railHtml() {
+  return sortedChannels().map(([id, c]) => `<a class="rail-ch ${S.ch === id ? 'on' : ''} ${unread(id) ? 'unread' : ''}" href="#/c/${id}" title="${esc(c.name)}">
+      <span class="circ">${esc(c.icon || '#')}${c.private ? '<span class="lk">🔒</span>' : ''}</span><span class="lbl">${esc(c.name)}</span></a>`).join('')
+    + (isKing() ? '<button class="rail-ch add" data-newch title="New channel"><span class="circ">＋</span><span class="lbl">New</span></button>' : '');
+}
+function openRail() {
+  if (wide() || $('.rail-wrap')) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'rail-wrap';
+  wrap.innerHTML = `<nav class="rail" aria-label="Channels"><div class="rail-logo">${shieldSvg()}</div><div class="rail-sep"></div>${railHtml()}</nav>`;
+  wrap.addEventListener('click', e => {
+    if (e.target === wrap) return closeRail();
+    if (e.target.closest('[data-newch]')) { closeRail(); channelForm(); return; }
+    if (e.target.closest('a.rail-ch')) setTimeout(closeRail, 0);
+  });
+  let sx = null;
+  wrap.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
+  wrap.addEventListener('touchend', e => { if (sx !== null && sx - e.changedTouches[0].clientX > 50) closeRail(); sx = null; }, { passive: true });
+  document.body.appendChild(wrap);
+  requestAnimationFrame(() => wrap.classList.add('open'));
+}
+function closeRail() { $$('.rail-wrap').forEach(w => w.remove()); }
+function renderRail() { const r = $('.rail-wrap .rail'); if (r) r.innerHTML = `<div class="rail-logo">${shieldSvg()}</div><div class="rail-sep"></div>${railHtml()}`; }
+
+// Swipe right anywhere in a chat (not on a sideways-scrolling bit) to open the circles.
+function wireSwipe(el) {
+  let start = null;
+  el.addEventListener('touchstart', e => {
+    if (wide() || S.route.tab !== 'c' || e.touches.length !== 1 || e.target.closest('textarea, input, .gif-grid')) { start = null; return; }
+    start = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+  }, { passive: true });
+  el.addEventListener('touchend', e => {
+    if (!start) return;
+    const dx = e.changedTouches[0].clientX - start.x, dy = e.changedTouches[0].clientY - start.y;
+    if (dx > 60 && Math.abs(dy) < dx * 0.6 && Date.now() - start.t < 800) openRail();
+    start = null;
+  }, { passive: true });
+}
 
 function chatView(full) {
   const ch = S.channels[S.ch];
@@ -488,11 +573,15 @@ function renderChatHead() {
   const head = $('.chat-top'), ch = S.channels[S.ch];
   if (!head || !ch) return;
   const pins = Object.keys(S.pins).length;
-  head.innerHTML = `<a class="back" href="#/c" aria-label="All channels">‹</a>
-    <div class="ch-head"><b>${esc(ch.icon || '#')} ${esc(ch.name)}</b><small>${esc(ch.desc || '')}</small></div>
+  const otherUnread = sortedChannels().some(([id]) => unread(id));
+  const typing = typingHtml();
+  head.innerHTML = `<button class="rail-btn" data-rail aria-label="Channels">☰${otherUnread ? '<span class="dot"></span>' : ''}</button>
+    <span class="head-circ">${esc(ch.icon || '#')}</span>
+    <div class="ch-head"><b>${esc(ch.name)}</b><small>${typing || `<span class="on-dot"></span>${channelOnline(S.ch)} online${ch.desc ? ` · ${esc(ch.desc)}` : ''}`}</small></div>
     ${pins ? `<button class="btn sm ghost" data-pins>📌 ${pins}</button>` : ''}
     ${isKing() && S.ch !== 'general' ? '<button class="mini" data-chmenu aria-label="Channel options">⋯</button>' : ''}`;
   $('[data-pins]', head)?.addEventListener('click', showPins);
+  $('[data-rail]', head)?.addEventListener('click', openRail);
   $('[data-chmenu]', head)?.addEventListener('click', () => {
     const s = sheet(`<h2>${esc(ch.name)}</h2><div class="acts"><button class="act danger" data-del>🗑️ Delete this channel</button><button class="act" data-close>Cancel</button></div>`);
     $('[data-del]', s).onclick = async e => {
@@ -549,7 +638,14 @@ function msgText(m) {
   if (t === undefined && needsTr(m)) return { html: formatText(m.text), note: '<span class="tr-wait">🌐 Translating…</span>' };
   return { html: formatText(m.text), note: '' };
 }
-const needsTr = m => S.autoTr && S.cfg.translate && m.lang && S.me && m.lang !== S.me.lang;
+const needsTr = m => S.autoTr && S.cfg.translate && m.lang && S.me && m.lang !== S.me.lang && !(m.gif && m.text === GIF_TEXT);
+const GIF_OK = /^https:\/\/(media[0-9]?\.giphy\.com|i\.giphy\.com)\/[A-Za-z0-9_/.-]+\.(gif|webp)$/;
+function gifHtml(m) {
+  const g = m.gif;
+  if (!g || !GIF_OK.test(g.url)) return '';
+  const w = Math.min(260, g.w), h = Math.round(w * g.h / g.w);
+  return `<img class="gif" src="${esc(g.url)}" width="${w}" height="${h}" style="aspect-ratio:${Number(g.w)}/${Number(g.h)}" alt="GIF" loading="lazy" decoding="async">`;
+}
 
 function renderMsgs() {
   const box = $('#msgs');
@@ -568,8 +664,8 @@ function renderMsgs() {
       <div class="bubble">
         ${grouped ? '' : `<div class="who"><b style="--h:${hue(m.uid)}">${esc(S.members[m.uid]?.name || m.name)}</b>${badge(m.uid)}<time>${fmtTime(m.ts)}</time>${S.pins[m.id] ? '<span class="pinned" title="Pinned">📌</span>' : ''}</div>`}
         ${m.reply ? `<button class="quote" data-go="${esc(m.reply.id)}"><b>${esc(m.reply.name)}</b> ${esc(m.reply.text)}</button>` : ''}
-        <div class="text">${t.html}</div>
-        ${t.note ? `<div class="tr-note">${t.note}</div>` : ''}
+        ${m.gif ? gifHtml(m) : ''}
+        ${m.gif && m.text === GIF_TEXT ? '' : `<div class="text">${t.html}</div>${t.note ? `<div class="tr-note">${t.note}</div>` : ''}`}
         ${reacts.length ? `<div class="reacts">${reacts.map(([k, v]) => `<button class="rx ${v[S.user.uid] ? 'on' : ''}" data-rx="${k}" data-mid="${m.id}">${REACTS[k]} ${Object.keys(v).length}</button>`).join('')}</div>` : ''}
       </div>
       <button class="more" data-more="${m.id}" aria-label="Message options">⋯</button>
@@ -655,11 +751,13 @@ function renderComposer() {
   const wrap = $('.composer-wrap');
   if (!wrap) return;
   wrap.innerHTML = `<div class="reply-bar" hidden></div><div class="suggest" hidden></div>
-    <form class="composer" autocomplete="off"><textarea id="inp" rows="1" maxlength="1000" placeholder="Message" enterkeyhint="send"></textarea><button class="send" aria-label="Send">➤</button></form>
+    <form class="composer" autocomplete="off">${S.cfg.gifs ? '<button type="button" class="gif-btn" data-gif aria-label="Send a GIF">GIF</button>' : ''}<textarea id="inp" rows="1" maxlength="1000" placeholder="Message" enterkeyhint="send" autocapitalize="sentences" autocorrect="on" spellcheck="true"></textarea><button class="send" aria-label="Send">➤</button></form>
     <div class="locked-note" hidden></div>`;
   const form = $('.composer', wrap), inp = $('#inp', wrap);
   const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 140) + 'px'; };
-  inp.addEventListener('input', () => { grow(); suggestMentions(inp); });
+  inp.addEventListener('input', () => { grow(); suggestMentions(inp); inp.value.trim() ? typingPing() : typingStop(); });
+  inp.addEventListener('blur', () => typingStop());
+  $('[data-gif]', wrap)?.addEventListener('click', gifPicker);
   inp.addEventListener('keydown', e => {
     const sug = $('.suggest:not([hidden]) button.on', wrap);
     if (sug && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); sug.click(); return; }
@@ -669,7 +767,7 @@ function renderComposer() {
     e.preventDefault();
     const text = inp.value.trim();
     if (!text) return;
-    inp.value = ''; grow(); $('.suggest', wrap).hidden = true;
+    inp.value = ''; grow(); $('.suggest', wrap).hidden = true; typingStop();
     await sendMessage(text);
     inp.focus();
   };
@@ -713,7 +811,7 @@ function suggestMentions(inp) {
   });
 }
 
-async function sendMessage(text) {
+async function sendMessage(text, gif) {
   const mentions = {};
   let everyone = false;
   const lower = text.toLowerCase();
@@ -731,6 +829,7 @@ async function sendMessage(text) {
   if (S.reply) msg.reply = S.reply;
   if (Object.keys(mentions).length) msg.mentions = mentions;
   if (everyone) msg.everyone = true;
+  if (gif) msg.gif = { url: gif.url, w: gif.w, h: gif.h };
   S.reply = null; renderComposerState();
   S.wantScroll = 'bottom';
   try {
@@ -740,6 +839,28 @@ async function sendMessage(text) {
   } catch (e) {
     toast(/permission/i.test(e.message) ? 'You cannot post here right now.' : e.message, true);
   }
+}
+
+// ---------- GIFs ----------
+function gifPicker() {
+  const s = sheet(`<div class="gif-top"><input type="search" placeholder="Search GIFs" enterkeyhint="search" aria-label="Search GIFs"><button class="mini" data-close aria-label="Close">✕</button></div>
+    <div class="gif-grid" aria-live="polite"><p class="gif-note">Loading…</p></div>
+    <div class="giphy">Powered by GIPHY</div>`);
+  s.classList.add('gif-sheet');
+  const inp = $('input', s), grid = $('.gif-grid', s);
+  let seq = 0, timer = null;
+  const load = async q => {
+    const my = ++seq;
+    grid.innerHTML = '<p class="gif-note">Loading…</p>';
+    try {
+      const { gifs } = await api('gifs', { q });
+      if (my !== seq) return;
+      grid.innerHTML = gifs.length ? gifs.map((g, i) => `<button class="gif-pick" data-i="${i}" style="aspect-ratio:${g.w}/${g.h}"><img src="${esc(g.preview)}" alt="${esc(g.title || 'GIF')}" loading="lazy"></button>`).join('') : '<p class="gif-note">No GIFs found.</p>';
+      $$('.gif-pick', grid).forEach(b => b.onclick = () => { closeSheet(); sendMessage(GIF_TEXT, gifs[Number(b.dataset.i)]); });
+    } catch (e) { if (my === seq) grid.innerHTML = `<p class="gif-note">${esc(e.message)}</p>`; }
+  };
+  inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => load(inp.value.trim()), 400); });
+  load('');
 }
 
 // Translations are fetched in small batches and kept for the session.
