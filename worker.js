@@ -1,18 +1,11 @@
-// Kingdom 500 - news API (/api/news from the Discord channel) and the chat app's server (/api/chat/*).
-// Everything else is the static site.
-import { chatApi, chatCron } from './worker/chat-api.js';
-
+// Kingdom 500 - news API. Serves /api/news from the Discord channel; everything else is the static site.
 const CACHE_SECONDS = 120;
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api/news') return news(request, env);
-    if (url.pathname.startsWith('/api/chat/')) return chatApi(request, env, ctx);
     return env.ASSETS.fetch(request);
-  },
-  async scheduled(event, env, ctx) {
-    ctx.waitUntil(chatCron(env).catch(error => console.error('[chat cron]', error)));
   }
 };
 

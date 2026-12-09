@@ -23,7 +23,7 @@ The site uses Firebase Realtime Database for shared site content and Firebase Au
 - `kingdomPlayers/<uid>` holds each player's card in Warrior Saga (Home → Warrior Saga): name, rank (R1-R5), comment, a small square JPEG photo kept as text, and the time. Anyone can read it. Only a signed-in player (not anonymous) can write their own card, and only once their kingdom code is on file in `rosterJoinKeys/<uid>`. The admin can delete any card. Photos are shrunk in the browser to 480px, so Firebase Storage is not needed.
 - `presence/<uid>` holds `{ ts }` for each visitor who has the site open (the online count above the chat). Each visitor can only write their own entry, refreshes it every 4 minutes, and only entries from the last 10 minutes are counted.
 - If Firebase can't be reached, chat falls back to the visitor's own browser.
-- `k5chat/...` holds the Kingdom 500 Chat app (`/chat/`): channels, members, roles, messages, events, voice rooms and notification tokens. See [CHAT_APP_SETUP.md](CHAT_APP_SETUP.md).
+- `k5chat/...` holds the Kingdom 500 Chat app (its own Worker, `k500-chat`): channels, members, roles, messages, events, voice rooms and notification tokens. See [CHAT_APP_SETUP.md](CHAT_APP_SETUP.md).
 
 ## Access
 

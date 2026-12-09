@@ -1,0 +1,21 @@
+{
+  // Kingdom 500 Chat app: a second Worker from this repo, with its own address.
+  // Build: npm run build:chat   Deploy: npx wrangler deploy -c wrangler.chat.jsonc
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "k500-chat",
+  "main": "worker/chat-worker.js",
+  "compatibility_date": "2026-11-08",
+  "assets": {
+    "directory": "./dist-chat",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "FIREBASE_PROJECT_ID": "vikingrise500",
+    "FIREBASE_DB_URL": "https://vikingrise500-default-rtdb.europe-west1.firebasedatabase.app"
+  },
+  // Secrets (set in the Cloudflare dashboard on this Worker, never here): FIREBASE_SERVICE_ACCOUNT,
+  // AGORA_APP_ID, AGORA_APP_CERTIFICATE, FCM_VAPID_KEY, optional DEEPL_KEY. See CHAT_APP_SETUP.md.
+  "ai": { "binding": "AI" },
+  "triggers": { "crons": ["* * * * *"] }
+}

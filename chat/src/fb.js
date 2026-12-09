@@ -1,5 +1,5 @@
 // Firebase for the chat app: same project and accounts as the website, loaded from gstatic.
-import { firebaseConfig } from '../firebase-config.js';
+import { firebaseConfig } from '../../src/firebase-config.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/11.10.0';
 export const fb = {};
@@ -18,7 +18,7 @@ function loadRecaptcha(key) {
   });
 }
 
-// Local testing only: http://localhost:5173/chat/?emu=1 uses the Firebase emulators instead of the real project.
+// Local testing only: http://localhost:5174/?emu=1 uses the Firebase emulators instead of the real project.
 const EMULATOR = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('emu');
 
 async function startAppCheck() {

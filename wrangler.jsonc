@@ -10,13 +10,6 @@
   },
   "vars": {
     "DISCORD_GUILD_ID": "1507390102383366357",
-    "DISCORD_CHANNEL_ID": "1579135944005779548",
-    "FIREBASE_PROJECT_ID": "vikingrise500",
-    "FIREBASE_DB_URL": "https://vikingrise500-default-rtdb.europe-west1.firebasedatabase.app"
-  },
-  // Chat app: free Cloudflare AI translator, and a cron for event reminders and queued notifications.
-  // Secrets (set in the Cloudflare dashboard, never here): FIREBASE_SERVICE_ACCOUNT, AGORA_APP_ID,
-  // AGORA_APP_CERTIFICATE, FCM_VAPID_KEY, optional DEEPL_KEY. See CHAT_APP_SETUP.md.
-  "ai": { "binding": "AI" },
-  "triggers": { "crons": ["* * * * *"] }
+    "DISCORD_CHANNEL_ID": "1579135944005779548"
+  }
 }

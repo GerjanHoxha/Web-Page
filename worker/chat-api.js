@@ -116,7 +116,7 @@ async function notify(env, user, body, ctx) {
   }
   const title = channel?.locked ? `📢 ${msg.name}` : `${msg.name} · #${channel?.name || ch}`;
   const text = msg.text.length > 140 ? msg.text.slice(0, 137) + '…' : msg.text;
-  return send(env, db, targets, pushes, { title, body: text, url: `/chat/#/c/${ch}/${id}`, tag: `c-${ch}` });
+  return send(env, db, targets, pushes, { title, body: text, url: `/#/c/${ch}/${id}`, tag: `c-${ch}` });
 }
 
 async function notifyEvent(env, db, user, eventId) {
@@ -128,7 +128,7 @@ async function notifyEvent(env, db, user, eventId) {
   const targets = Object.entries(members || {})
     .filter(([uid, m]) => uid !== user.uid && !bans?.[uid] && pushes?.[uid] && m.notify !== 'off')
     .map(([uid]) => uid);
-  return send(env, db, targets, pushes, { title: `📅 New event: ${ev.title}`, body: 'Tap to see when it starts and say if you are coming.', url: `/chat/#/events/${eventId}`, tag: `ev-${eventId}` });
+  return send(env, db, targets, pushes, { title: `📅 New event: ${ev.title}`, body: 'Tap to see when it starts and say if you are coming.', url: `/#/events/${eventId}`, tag: `ev-${eventId}` });
 }
 
 async function send(env, db, uids, pushes, payload) {
@@ -228,7 +228,7 @@ export async function chatCron(env) {
       const pool = coming.length ? coming : Object.keys(members || {}).filter(uid => answers[uid] !== 'no');
       const targets = pool.filter(uid => members?.[uid] && !bans?.[uid] && pushes?.[uid] && members[uid].notify !== 'off');
       const mins = Math.max(1, Math.round((ev.at - now) / 60000));
-      await send(env, db, targets, pushes, { title: `⏰ ${ev.title}`, body: `Starts in ${mins} min. Get ready!`, url: `/chat/#/events/${id}`, tag: `ev-${id}` });
+      await send(env, db, targets, pushes, { title: `⏰ ${ev.title}`, body: `Starts in ${mins} min. Get ready!`, url: `/#/events/${id}`, tag: `ev-${id}` });
     }
   }
   const queue = await db.get('k5chat/queue', { orderBy: '$key', limitToFirst: 1 });
