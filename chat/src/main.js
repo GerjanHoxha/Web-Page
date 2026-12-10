@@ -313,6 +313,7 @@ function bannedScreen(ban) {
 function stopAll() {
   S.unsubs.forEach(f => f()); S.unsubs = [];
   S.chUnsubs.forEach(f => f()); S.chUnsubs = [];
+  S.rate = undefined;
   if (voice.call.room) voice.leave();
 }
 
@@ -360,6 +361,8 @@ function startApp() {
   listen(`k5chat/friends/${uid}`, 'friends', update);
   listen(`k5chat/dmIndex/${uid}`, 'dmIndex', update);
   listen('k5chat/status', 'status', update);
+  listen(`k5chat/rate/${uid}`, 'rate');
+  S.unsubs.push(fb.onValue(ref('.info/serverTimeOffset'), snap => { S.clockSkew = Number(snap.val()) || 0; }));
   listen('k5chat/welcome', 'welcome', () => { update(); setTimeout(showWelcomeOnce, 400); });
   // Live countdowns (events, rallies) tick every second without re-rendering.
   const ticker = setInterval(() => $$('[data-count]').forEach(el => { const at = Number(el.dataset.count); el.textContent = el.dataset.rally ? (at - Date.now() > 0 ? `in ${countdown(at)}` : 'NOW!') : countdown(at); }), 1000);
@@ -1296,6 +1299,7 @@ function renderComposer() {
     e.preventDefault();
     const text = inp.value.trim();
     if (!text) return;
+    if (coolWait()) { showCooldown(); return; }
     inp.value = ''; grow(); $('.suggest', wrap).hidden = true; typingStop();
     if (/^\/(roll|dice)$/i.test(text)) { await playGame('dice'); inp.focus(); return; }
     if (/^\/(flip|coin)$/i.test(text)) { await playGame('coin'); inp.focus(); return; }
@@ -1345,7 +1349,40 @@ function suggestMentions(inp) {
   });
 }
 
+// ---------- spam limit ----------
+// The database rules allow at most RATE_N messages in any RATE_MS per player (channels and DMs together).
+// Each message also stamps one of five slots in k5chat/rate/<uid>; the slot it reuses must be RATE_MS old.
+const RATE_N = 5, RATE_MS = 5000;
+const nextSlot = () => (S.rate?.i == null ? '0' : String((Number(S.rate.i) + 1) % RATE_N));
+// Milliseconds until the next message is allowed (0 = send now).
+function coolWait() {
+  const last = Number(S.rate?.[nextSlot()]) || 0;
+  return Math.max(0, last + RATE_MS - (Date.now() + (S.clockSkew || 0)));
+}
+let coolTimer;
+function showCooldown() {
+  const wrap = $('.composer-wrap');
+  if (!wrap) { toast(`Slow down a little: you can send again in ${Math.ceil(coolWait() / 1000)}s.`, true); return; }
+  let note = $('.cool-note', wrap);
+  if (!note) { note = document.createElement('div'); note.className = 'cool-note'; note.setAttribute('role', 'status'); wrap.prepend(note); }
+  const send = $('.composer .send', wrap);
+  clearInterval(coolTimer);
+  const tick = () => {
+    const left = coolWait();
+    if (!left || !note.isConnected) {
+      clearInterval(coolTimer); note.remove();
+      if (send) send.disabled = false;
+      return;
+    }
+    note.innerHTML = `🐢 <b>Easy, warrior!</b> Max ${RATE_N} messages in ${RATE_MS / 1000} seconds. You can send again in <b>${Math.ceil(left / 1000)}s</b>.`;
+    if (send) send.disabled = true;
+  };
+  tick(); coolTimer = setInterval(tick, 250);
+}
+
 async function sendMessage(text, gif, img, extra = {}) {
+  if (S.rate === undefined) S.rate = (await fb.get(ref(`k5chat/rate/${S.user.uid}`)).catch(() => null))?.val() || {};
+  if (coolWait()) { showCooldown(); return false; }
   const dm = isDM(S.ch);
   const mentions = {};
   let everyone = false;
@@ -1378,16 +1415,22 @@ async function sendMessage(text, gif, img, extra = {}) {
   try {
     const ch = S.ch;
     const r = fb.push(ref(P(ch, 'msgs')));
-    if (msg.help) await fb.set(ref(`k5chat/help/${ch}/${r.key}`), { uid: S.user.uid, need: extra.help.slice(0, 300) });
-    await fb.set(r, msg);
+    // Message, help request and spam-limit stamp go in one write, so the rules can check them together.
+    const slot = nextSlot(), me = S.user.uid;
+    const up = { [`${P(ch, 'msgs').slice('k5chat/'.length)}/${r.key}`]: msg, [`rate/${me}/i`]: slot, [`rate/${me}/${slot}`]: fb.serverTimestamp(), [`rate/${me}/m`]: r.key };
+    if (msg.help) up[`help/${ch}/${r.key}`] = { uid: me, need: extra.help.slice(0, 300) };
+    await fb.update(ref('k5chat'), up);
     if (dm) {
       const o = dmOther(ch), me = S.user.uid, last = msg.text.slice(0, 80);
       fb.update(ref('k5chat/dmIndex'), { [`${me}/${o}`]: { ts: fb.serverTimestamp(), last, from: me }, [`${o}/${me}`]: { ts: fb.serverTimestamp(), last, from: me } }).catch(e => console.warn(e));
       api('notify', { dm: o, id: r.key }).catch(() => {});
     } else api('notify', { ch, id: r.key }).catch(() => {});
   } catch (e) {
-    toast(/permission/i.test(e.message) ? 'You cannot post here right now.' : e.message, true);
+    if (/permission/i.test(e.message) && coolWait()) showCooldown();
+    else toast(/permission/i.test(e.message) ? 'You cannot post here right now.' : e.message, true);
+    return false;
   }
+  return true;
 }
 
 // ---------- photos ----------
@@ -1450,6 +1493,7 @@ async function photoSheet(file) {
     <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" data-send>Send</button></div></form>`);
   $('form', s).onsubmit = async e => {
     e.preventDefault();
+    if (coolWait()) { toast(`Slow down a little: you can send again in ${Math.ceil(coolWait() / 1000)}s.`, true); return; }
     const btn = $('[data-send]', s); btn.disabled = true; btn.textContent = 'Sending…';
     try {
       const { blob, w, h } = await compressPhoto(file);
