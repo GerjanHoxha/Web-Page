@@ -494,3 +494,13 @@ h3.sec { font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: up
 .help-need { font-size: 1.05rem; font-weight: 600; margin: 4px 0 6px; overflow-wrap: anywhere; }
 .help-who { font-size: .82rem; color: var(--muted); margin-bottom: 6px; }
 .help-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Profile pictures */
+.av.pic { padding: 0; overflow: hidden; background: #2a1d12; }
+.av.pic img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
+.av-edit { background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; }
+.av-cam { position: absolute; left: -2px; bottom: -2px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  font-size: .75rem; background: #2a1d12; border: 2px solid rgba(242,196,107,.55); }
+.pic-acts { display: flex; gap: 14px; margin-top: 6px; }
+.pic-link { background: none; border: 0; padding: 0; color: var(--gold-light); font: inherit; font-size: .88rem; text-decoration: underline; cursor: pointer; }
+.pic-link.dim { color: var(--muted); }
