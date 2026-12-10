@@ -60,6 +60,8 @@ in the app under **Me**.
 5. **Tribe bank** (🏦 tab): only players with rank **R4** or **R5** and the 👑 King see it. They write notes for resources
    given from the tribe bank, crystal loans (with a "paid back" switch) and tick who donated to the bank each month.
    Give ranks in **Members** → tap a player → Rank. The database rules block everyone else from reading it (`k5chat/bank`).
+   Players link their other game accounts in **Me** → **Farm accounts**; those farms show up in the bank too. Only the player
+   and the bank see them. Every account name is unique: a farm can't use another farm's or a player's name.
 6. Players set their own profile picture in **Me** → tap their picture (needs Photos, below).
 
 ## Optional: better translations with DeepL
