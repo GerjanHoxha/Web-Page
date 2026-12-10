@@ -109,9 +109,11 @@ const PHOTO_TEXT = '📷 Photo';
 const myRole = () => S.roles[S.user?.uid] || '';
 const isMod = (uid = S.user?.uid) => ['mod', 'king'].includes(S.roles[uid]);
 const isKing = () => myRole() === 'king';
-// Officers: players the king marks as officers. They see private channels (Officers) and the Council voice room, but have no moderator powers.
+// Officers: players the king marks as officers. They see private channels (Officers), but have no moderator powers.
 const isOfficer = (uid = S.user?.uid) => S.roles[uid] === 'officer';
 const inner = (uid = S.user?.uid) => isMod(uid) || isOfficer(uid);
+// The Council voice room: the king, moderators and R4/R5 players (not officers, unless they are R4/R5).
+const inCouncil = (uid = S.user?.uid) => isMod(uid) || ['R4', 'R5'].includes(rankOf(uid));
 const roleName = uid => ({ king: 'King', mod: 'Moderator', officer: 'Officer' })[S.roles[uid]] || 'Member';
 const mutedUntil = (uid = S.user?.uid) => { const u = S.mutes[uid]?.until || 0; return u > Date.now() ? u : 0; };
 const canRead = ch => ch && (!ch.private || inner());
@@ -458,7 +460,7 @@ function renderSide() {
       ${channelListHtml()}
       ${allChannels().some(([id]) => S.left[id]) ? '<button class="side-item ch link-like" data-browse><span class="ico">🧭</span><span class="nm">Rejoin a channel</span></button>' : ''}
       <div class="side-h">Voice rooms</div>
-      ${Object.entries(rooms()).filter(([, r]) => !r.mods || inner()).map(([id, r]) => {
+      ${Object.entries(rooms()).filter(([, r]) => !r.mods || inCouncil()).map(([id, r]) => {
         const people = Object.values(S.voice[id] || {});
         return `<a class="side-item ${voice.call.room === id ? 'on' : ''}" href="#/voice"><span class="ico">${ROOM_ICONS[id] || '🔊'}</span><span>${esc(r.name)}</span>${people.length ? `<span class="count">${people.length}</span>` : ''}</a>`;
       }).join('')}
@@ -1699,7 +1701,7 @@ function eventForm(id) {
 
 // ---------- voice ----------
 function voiceView() {
-  const roomList = Object.entries(rooms()).filter(([, r]) => !r.mods || inner());
+  const roomList = Object.entries(rooms()).filter(([, r]) => !r.mods || inCouncil());
   const cur = voice.call.room;
   const aidToUid = {};
   for (const [uid, p] of Object.entries(S.voice[cur] || {})) aidToUid[p.aid] = uid;
@@ -1716,7 +1718,7 @@ function voiceView() {
       <div class="rooms">${roomList.map(([id, r]) => {
         const people = Object.entries(S.voice[id] || {});
         return `<article class="room ${cur === id ? 'on' : ''}">
-          <div class="room-head"><span class="room-ico">${ROOM_ICONS[id] || '🔊'}</span><div><h3>${esc(r.name)}${r.mods ? ' 🔒' : ''}</h3><small>${people.length ? `${people.length} in the room` : 'Empty'} · 🎙️ ${esc(r.mods ? 'King, moderators and officers' : accessText(S.roomAccess[id]))}${!r.mods && !allowedIn(S.roomAccess[id]) ? ' (you can listen)' : ''}</small></div>
+          <div class="room-head"><span class="room-ico">${ROOM_ICONS[id] || '🔊'}</span><div><h3>${esc(r.name)}${r.mods ? ' 🔒' : ''}</h3><small>${people.length ? `${people.length} in the room` : 'Empty'} · 🎙️ ${esc(r.mods ? 'King, moderators, R4 and R5' : accessText(S.roomAccess[id]))}${!r.mods && !allowedIn(S.roomAccess[id]) ? ' (you can listen)' : ''}</small></div>
           ${isKing() && !r.mods ? `<button class="gear sm" data-roomset="${id}" aria-label="Who can speak">⚙️</button>` : ''}
           ${cur === id ? '<span class="tag">You are here</span>' : `<button class="btn sm" data-join="${id}" ${!S.cfg.voice || voice.call.joining ? 'disabled' : ''}>${voice.call.joining ? 'Joining…' : 'Join'}</button>`}</div>
           ${people.length ? `<div class="room-people">${people.map(([uid, p]) => `<span>${avatar(p.name, uid, 'xs')} ${esc(p.name)}${p.muted ? ' 🔇' : ''}</span>`).join('')}</div>` : ''}
