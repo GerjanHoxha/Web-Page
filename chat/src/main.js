@@ -10,6 +10,23 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const app = document.getElementById('app');
+
+// iPhone: keep the app pinned to the screen. Safari can still pinch-zoom an installed app and slide
+// the whole page up under the camera when the keyboard opens or a swipe drags it, so:
+// no pinch (gesture* is Safari's pinch event), and the app always fills exactly the visible area.
+['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const fit = () => {
+    const kb = vv.height < window.innerHeight - 1;
+    app.style.height = kb ? `${Math.round(vv.height)}px` : '';
+    app.style.transform = kb && vv.offsetTop ? `translateY(${Math.round(vv.offsetTop)}px)` : '';
+    if (!kb && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
+  };
+  vv.addEventListener('resize', fit);
+  vv.addEventListener('scroll', fit);
+}
 const REACTS = { like: '👍', love: '❤️', haha: '😂', fire: '🔥', axe: '🪓', wow: '😮', sad: '😢' };
 const DEFAULT_CHANNELS = {
   announce: { name: 'Announcements', icon: '📢', desc: 'News from the king and council', order: 0, locked: true },
@@ -165,7 +182,7 @@ ready.then(() => {
     if (S.signingUp) return; // the sign-up form continues once the name is saved
     S.user = user;
     stopAll();
-    if (!user) authScreen();
+    if (!user) { const n = S.authNote; S.authNote = null; n ? authScreen(...n) : authScreen(); }
     else enter();
   });
 }).catch(error => {
@@ -199,7 +216,7 @@ function authScreen(mode = 'in', note = '') {
       <p class="msg ${note ? '' : 'hidden'}" role="alert">${esc(note)}</p>
       <button class="btn big" type="submit">${up ? 'Create account' : 'Sign in'}</button>
       ${up ? '' : '<button class="link" type="button" data-forgot>Forgot password?</button>'}
-      <p class="fine">Same account as on the Kingdom 500 website.</p>
+      <p class="fine">Chat accounts are separate from the Kingdom 500 website. You can use the same email with its own password.</p>
     </form></div>`;
   const form = $('form', app);
   const say = (t, ok) => { const m = $('.msg', form); m.textContent = t; m.classList.remove('hidden'); m.classList.toggle('ok', Boolean(ok)); };
@@ -207,7 +224,11 @@ function authScreen(mode = 'in', note = '') {
   $('[data-forgot]', form)?.addEventListener('click', async () => {
     const email = form.email.value.trim();
     if (!email) { say('Type your email first, then tap "Forgot password?".'); return; }
-    try { await fb.sendPasswordResetEmail(fb.auth, email); say('If that email has an account, a reset link is on its way.', true); }
+    try {
+      await fb.sendPasswordResetEmail(fb.auth, chatEmail(email));
+      await fb.sendPasswordResetEmail(fb.auth, email).catch(() => {}); // players who joined before chat accounts were separate
+      say('If that email has a chat account, a reset link is on its way.', true);
+    }
     catch (e) { say(authError(e)); }
   });
   form.onsubmit = async e => {
@@ -220,12 +241,17 @@ function authScreen(mode = 'in', note = '') {
       if (up) {
         localStorage.setItem('k5chat.signupLang', form.lang.value);
         S.signingUp = true;
-        const cred = await fb.createUserWithEmailAndPassword(fb.auth, email, pw);
+        const cred = await fb.createUserWithEmailAndPassword(fb.auth, chatEmail(email), pw);
         await fb.updateProfile(cred.user, { displayName: form.name.value.trim().slice(0, 24) }).catch(() => {});
         S.signingUp = false;
         S.user = cred.user; stopAll(); enter();
       } else {
-        await fb.signInWithEmailAndPassword(fb.auth, email, pw);
+        // Chat account first; then an older account from before chat accounts were separate (enter() lets it in only if it already joined the chat).
+        try { await fb.signInWithEmailAndPassword(fb.auth, chatEmail(email), pw); }
+        catch (err) {
+          if (!/invalid-credential|user-not-found|wrong-password|invalid-login/.test(err.code || '')) throw err;
+          await fb.signInWithEmailAndPassword(fb.auth, email, pw);
+        }
       }
     } catch (err) {
       S.signingUp = false;
@@ -244,6 +270,11 @@ async function enter() {
       fb.get(ref(`k5chat/bans/${uid}`)), fb.get(ref(`k5chat/members/${uid}`)), fb.get(ref(`k5chat/roles/${uid}`))
     ]);
     if (ban.exists()) return bannedScreen(ban.val());
+    // Website accounts can't use the chat: only chat accounts, players who already joined, and the king.
+    if (!isChatEmail(S.user.email) && !member.exists() && !role.exists() && !(await claimCrown(uid))) {
+      S.authNote = ['up', 'That is a website account. The chat has its own accounts: create one here (you can use the same email).'];
+      return fb.signOut(fb.auth);
+    }
     if (!role.exists()) await claimCrown(uid);
     if (!member.exists()) return joinScreen();
     S.me = { uid, ...member.val() };
@@ -260,11 +291,18 @@ async function claimCrown(uid) {
   try {
     await fb.get(fb.query(ref('applications'), fb.limitToFirst(1)));
     await fb.set(ref(`k5chat/roles/${uid}`), 'king');
-  } catch { /* not the king */ }
+    return true;
+  } catch { return false; /* not the king */ }
 }
 
+// Chat accounts live at name+k5chat@domain, so the same email can have a separate website account.
+const CHAT_TAG = '+k5chat';
+const chatEmail = e => { const i = e.lastIndexOf('@'); return i > 0 && !isChatEmail(e) ? `${e.slice(0, i)}${CHAT_TAG}${e.slice(i)}` : e; };
+const isChatEmail = e => (e || '').toLowerCase().includes(`${CHAT_TAG}@`);
+const plainEmail = e => (e || '').replace(/\+k5chat@/i, '@');
+
 function joinScreen(note = '') {
-  const name = S.user.displayName || (S.user.email || '').split('@')[0];
+  const name = S.user.displayName || plainEmail(S.user.email).split('@')[0];
   const lang = localStorage.getItem('k5chat.signupLang') || guessLang();
   app.innerHTML = `<div class="center auth"><form class="card auth-card" novalidate>
     <div class="auth-logo">${shieldSvg()}</div>
@@ -272,7 +310,7 @@ function joinScreen(note = '') {
     <p class="sub">Welcome, ${esc(name)}! One last step.</p>
     <label><span>Your in-game name</span><input name="name" maxlength="24" value="${esc(name.slice(0, 24))}" required></label>
     <label><span>Your language</span><select name="lang">${langOptions(lang)}</select><small>You'll read every message in this language.</small></label>
-    <label><span>Kingdom code</span><input name="code" inputmode="numeric" autocomplete="off" placeholder="Ask your king or an R4"><small>Leave empty if you already joined the roster on the website.</small></label>
+    <label><span>Kingdom code</span><input name="code" inputmode="numeric" autocomplete="off" placeholder="Ask your king or an R4"><small>Ask your king or an R4 for it.</small></label>
     <p class="msg ${note ? '' : 'hidden'}" role="alert">${esc(note)}</p>
     <button class="btn big" type="submit">Enter Kingdom 500</button>
     <button class="link" type="button" data-out>Use another account</button>
@@ -717,11 +755,11 @@ function chatView(full) {
     if (Object.keys(S.channels).length) $('#view').innerHTML = `<header class="top"><a class="back" href="#/c">‹</a><h1>Channel not found</h1></header>`;
     return;
   }
-  if (!full && $('#msgs')) { renderChatHead(); renderNote(); renderBanner(); renderComposerState(); renderMsgs(); return; }
-  $('#view').innerHTML = `<header class="top chat-top"></header><div class="note-slot"></div><div class="banner-slot"></div>
+  if (!full && $('#msgs')) { renderChatHead(); renderNote(); renderComposerState(); renderMsgs(); return; }
+  $('#view').innerHTML = `<header class="top chat-top"></header><div class="note-slot"></div>
     <div class="msgs scroll" id="msgs" aria-live="polite"></div>
     <div class="composer-wrap"></div>`;
-  renderChatHead(); renderNote(); renderBanner(); renderComposer(); renderMsgs();
+  renderChatHead(); renderNote(); renderComposer(); renderMsgs();
 }
 
 // Pinned note (channel rules) at the top of a channel. Tap to read it all.
@@ -821,18 +859,6 @@ function statusSheet() {
     const text = st.text.trim().slice(0, 40);
     save(st.s === 'online' && !text ? null : { s: st.s, ...(text ? { text } : {}), until: endOfDay() });
   };
-}
-
-// Countdown to the next event (within a day) at the top of every chat.
-function renderBanner() {
-  const slot = $('.banner-slot');
-  if (!slot) return;
-  const now = Date.now();
-  const next = Object.entries(S.events).filter(([, e]) => e.at > now - 3600000 && e.at < now + 86400000).sort((a, b) => a[1].at - b[1].at)[0];
-  const key = next ? `${next[0]}:${next[1].at}:${next[1].title}` : '';
-  if (slot.dataset.key === key) return;
-  slot.dataset.key = key;
-  slot.innerHTML = next ? `<a class="ev-banner" href="#/events/${next[0]}"><span>📅</span><b>${esc(next[1].title)}</b><span class="ev-count" data-count="${next[1].at}">${countdown(next[1].at)}</span></a>` : '';
 }
 
 function renderChatHead() {
@@ -2100,7 +2126,7 @@ function meView(full) {
   const pushOn = push.isOn();
   $('#view').innerHTML = `<header class="top" data-me><h1>Me</h1></header>
     <div class="scroll pad">
-      <section class="panel prof">${S.cfg.photos ? `<button class="av-wrap lg av-edit" data-pic aria-label="Change profile picture">${avatar(S.me.name, S.user.uid, 'lg')}${dot(S.user.uid)}<span class="av-cam" aria-hidden="true">📷</span></button>` : `<span class="av-wrap lg">${avatar(S.me.name, S.user.uid, 'lg')}${dot(S.user.uid)}</span>`}<div><h2 class="${nameCls(S.user.uid)}">${esc(S.me.name)} ${badge(S.user.uid)}</h2><p>${esc(S.user.email || '')}</p>${S.cfg.photos ? `<div class="pic-acts"><button class="pic-link" data-pic>${S.me.pic ? 'Change picture' : 'Add a profile picture'}</button>${S.me.pic ? '<button class="pic-link dim" data-picdel>Remove</button>' : ''}</div><input type="file" accept="image/*" data-picfile hidden>` : ''}</div></section>
+      <section class="panel prof">${S.cfg.photos ? `<button class="av-wrap lg av-edit" data-pic aria-label="Change profile picture">${avatar(S.me.name, S.user.uid, 'lg')}${dot(S.user.uid)}<span class="av-cam" aria-hidden="true">📷</span></button>` : `<span class="av-wrap lg">${avatar(S.me.name, S.user.uid, 'lg')}${dot(S.user.uid)}</span>`}<div><h2 class="${nameCls(S.user.uid)}">${esc(S.me.name)} ${badge(S.user.uid)}</h2><p>${esc(plainEmail(S.user.email))}</p>${S.cfg.photos ? `<div class="pic-acts"><button class="pic-link" data-pic>${S.me.pic ? 'Change picture' : 'Add a profile picture'}</button>${S.me.pic ? '<button class="pic-link dim" data-picdel>Remove</button>' : ''}</div><input type="file" accept="image/*" data-picfile hidden>` : ''}</div></section>
       <section class="panel"><button class="status-btn" data-status><span>${PRESENCE[stOf(S.user.uid)?.s || 'online'][0]}</span><span class="mn"><b>${stOf(S.user.uid)?.text ? esc(stOf(S.user.uid).text) : PRESENCE[stOf(S.user.uid)?.s || 'online'][1]}</b><small>Tap to set your status${stOf(S.user.uid) ? ' · resets at midnight' : ''}</small></span><span class="chev">›</span></button></section>
       <section class="panel form">
         <h3>Profile</h3>
