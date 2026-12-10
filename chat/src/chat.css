@@ -40,6 +40,7 @@ a { color: var(--gold); }
 .btn.ghost { background: transparent; color: var(--gold-light); border-color: var(--field-edge); }
 .btn.danger, .act.danger { color: var(--red) !important; }
 .btn.ghost.danger { border-color: #6b2a20; }
+.btn.wipe { background: #9e2a1c; border-color: #9e2a1c; color: #fff; }
 .btn.big { width: 100%; font-size: 1.05rem; }
 .btn.sm { min-height: 34px; padding: 6px 14px; font-size: .9rem; }
 .link { background: none; border: 0; color: var(--gold); padding: 6px 0; text-decoration: underline; text-underline-offset: 3px; }

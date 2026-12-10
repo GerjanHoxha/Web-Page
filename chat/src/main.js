@@ -471,7 +471,7 @@ function watchLatest() {
   for (const [id, ch] of Object.entries(S.channels)) {
     if (latestWatch[id] || !readable(id)) continue;
     latestWatch[id] = fb.onValue(fb.query(ref(`k5chat/msgs/${id}`), fb.orderByChild('ts'), fb.limitToLast(1)), snap => {
-      snap.forEach(c => { S.latest[id] = c.val().ts; });
+      S.latest[id] = 0; snap.forEach(c => { S.latest[id] = c.val().ts; });
       update();
     }, () => { delete latestWatch[id]; });
     S.unsubs.push(() => { latestWatch[id]?.(); delete latestWatch[id]; });
@@ -2131,6 +2131,34 @@ function farmForm() {
   };
 }
 
+// King only: wipe all chat history (the database rules allow this to the King alone).
+// Bank notes, farms, players, channels, ranks, roles, officers, kicks, events and settings are kept.
+const RESET_PATHS = ['msgs', 'reacts', 'votes', 'pins', 'typing', 'help', 'dm', 'dmIndex', 'tr', 'trdm'];
+function resetSheet() {
+  if (!isKing()) return;
+  const s = sheet(`<h2>🧹 Reset chat history</h2>
+    <p class="fine left"><b>This deletes, for everyone, and cannot be undone:</b> all messages in every channel and private chat, polls and votes, reactions, pinned messages, help requests, Battle Report posts and who-is-typing.</p>
+    <p class="fine left"><b>Kept:</b> channels and their settings, players and accounts, ranks, moderators and officers, removed-from-channel lists, events, farm accounts and all tribe bank notes.</p>
+    <label><span>Type <b>RESET</b> to confirm</span><input data-resetword autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="reset-hint"></label>
+    <p class="fine left" id="reset-hint">Capital letters, exactly RESET.</p>
+    <div class="row"><button class="btn ghost" data-close>Cancel</button><button class="btn wipe" data-resetgo disabled>Delete all chat history</button></div>`);
+  const word = $('[data-resetword]', s), go = $('[data-resetgo]', s);
+  word.focus();
+  word.oninput = () => { go.disabled = word.value.trim() !== 'RESET'; };
+  go.onclick = async () => {
+    if (word.value.trim() !== 'RESET' || !isKing()) return;
+    go.disabled = true; go.textContent = 'Deleting…';
+    try {
+      await fb.update(ref('k5chat'), Object.fromEntries(RESET_PATHS.map(k => [k, null])));
+      S.latest = {}; S.lastSeen = {}; localStorage.setItem('k5chat.seen', '{}');
+      closeSheet(); toast('Chat history deleted. Fresh start!'); update();
+    } catch (e) {
+      go.disabled = false; go.textContent = 'Delete all chat history';
+      toast(/permission/i.test(e.message) ? 'Not allowed. Publish the new database rules in Firebase first.' : e.message, true);
+    }
+  };
+}
+
 function meView(full) {
   if (!full && $('#view [data-me]')) return;
   const pushOn = push.isOn();
@@ -2162,12 +2190,18 @@ function meView(full) {
       </section>
       ${displayPanelHtml()}
       ${installHintHtml(true)}
+      ${isKing() ? `<section class="panel form">
+        <h3>👑 Reset chat history</h3>
+        <p class="fine left">Start clean before sharing the app: removes every message in all channels and private chats. Players, channels, ranks and the tribe bank stay.</p>
+        <button class="btn ghost danger" data-reset>🧹 Reset chat history…</button>
+      </section>` : ''}
       <section class="panel">
         <button class="btn ghost danger" data-out>Sign out</button>
       </section>
     </div>`;
   const v = $('#view');
   $('[data-status]', v).onclick = statusSheet;
+  $('[data-reset]', v)?.addEventListener('click', resetSheet);
   wireDisplay(v);
   $('[data-farmadd]', v).onclick = farmForm;
   $$('[data-farmdel]', v).forEach(b => b.onclick = async () => {
