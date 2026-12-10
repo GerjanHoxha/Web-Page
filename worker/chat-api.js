@@ -158,7 +158,7 @@ async function memberInfo(db, uid, env) {
 export const allowed = (access, uid, isMod, rank) =>
   !access || access.who !== 'some' || isMod || Boolean(access.allow?.[uid]) || Boolean(rank && access.ranks?.[rank]);
 
-// Private channels (Officers) and the Council room: the king, moderators and officers.
+// Private channels (Officers): the king, moderators and officers.
 const canRead = (channel, me) => channel && (!channel.private || me.isMod || me.isOfficer);
 
 // ---- voice ----
@@ -169,7 +169,7 @@ async function voiceToken(env, user, { room }) {
   if (!spec) throw new HttpError(400, 'Unknown voice room.');
   const db = database(env);
   const [me, access, rank] = await Promise.all([memberInfo(db, user.uid, env), db.get(`k5chat/roomAccess/${room}`), db.get(`k5chat/ranks/${user.uid}`)]);
-  if (spec.mods && !me.isMod && !me.isOfficer) throw new HttpError(403, 'This room is for the council only.');
+  if (spec.mods && !me.isMod && !['R4', 'R5'].includes(rank)) throw new HttpError(403, 'This room is for the council only.');
   const canSpeak = allowed(access, user.uid, me.isMod, rank);
   const uid = agoraUid(user.uid);
   const channel = `k500-${room}`;
