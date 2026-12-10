@@ -31,7 +31,9 @@ export function enterPage(container, page) {
   animate(container, { opacity: [0, 1], y: [24, 0] }, { duration: 0.45, ease: [0.2, 0.8, 0.2, 1] });
 
   const head = container.querySelector('.subpage-header h1, .news-title');
-  if (head) animate(head, { opacity: [0, 1], scale: [1.25, 1], filter: ['blur(6px)', 'blur(0px)'] }, { duration: 0.6, ease: [0.2, 0.9, 0.3, 1.2] });
+  // Phones grow it up from smaller: starting at 125% made it wider than the screen for a moment,
+  // and iPhones then zoomed the whole page out and let it slide sideways.
+  if (head) animate(head, { opacity: [0, 1], scale: [window.innerWidth < 900 ? 0.88 : 1.25, 1], filter: ['blur(6px)', 'blur(0px)'] }, { duration: 0.6, ease: [0.2, 0.9, 0.3, 1.2] });
 
   // Groups of cards march in one after another when they come into view.
   container.querySelectorAll('.portal-grid, .gallery-grid, .feature-grid, .hero-card-grid, .cards-grid, .stats-grid, .leadership-grid-8, .stat-strip, .two-col-section, .news-list').forEach(group => {
