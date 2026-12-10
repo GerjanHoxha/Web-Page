@@ -186,6 +186,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--gold-deep); outl
 .composer textarea { flex: 1; resize: none; border-radius: 22px; padding: 11px 16px; max-height: 140px; line-height: 1.35; }
 .send { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 0; background: linear-gradient(180deg, var(--gold), var(--gold-deep)); color: #2a1a0e; font-size: 1.2rem; }
 .locked-note { text-align: center; color: var(--muted); font-size: .9rem; padding: 10px; }
+.cool-note { margin: 0 10px 6px; padding: 8px 12px; border-radius: 12px; background: rgba(242, 196, 107, .12); border: 1px solid rgba(242, 196, 107, .35); color: var(--bone); font-size: .88rem; text-align: center; }
+.send:disabled { opacity: .45; }
 .reply-bar { display: flex; align-items: center; gap: 8px; font-size: .84rem; color: var(--muted); padding: 0 4px 8px; }
 .reply-bar span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .suggest { position: absolute; left: 10px; right: 10px; bottom: 100%; background: #1d140d; border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; box-shadow: 0 -8px 24px rgba(0,0,0,.5); }

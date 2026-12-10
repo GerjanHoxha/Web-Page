@@ -195,9 +195,9 @@ async function notify(env, user, body, ctx) {
   if (done || Date.now() - (msg.ts || 0) > 5 * 60 * 1000) return { sent: 0 };
   await db.put(`k5chat/notified/${id}`, Date.now());
 
-  const [members, roles, bans, pushes, muted, left, ranks, status] = await Promise.all([
+  const [members, roles, bans, pushes, muted, left, ranks, status, kicked] = await Promise.all([
     db.get('k5chat/members'), db.get('k5chat/roles'), db.get('k5chat/bans'), db.get('k5chat/push'), db.get('k5chat/chmute'), db.get('k5chat/left'),
-    db.get('k5chat/ranks'), db.get('k5chat/status')
+    db.get('k5chat/ranks'), db.get('k5chat/status'), db.get(`k5chat/kicks/${ch}`)
   ]);
   const isMod = uid => roles?.[uid] === 'mod' || roles?.[uid] === 'king';
   const targets = [];
@@ -205,6 +205,8 @@ async function notify(env, user, body, ctx) {
   for (const [uid, m] of Object.entries(members || {})) {
     if (uid === msg.uid || bans?.[uid] || !pushes?.[uid] || m.notify === 'off') continue;
     if (channel?.private && !isMod(uid) && roles?.[uid] !== 'officer') continue;
+    // Players removed from this channel get nothing from it, not even mentions or rallies.
+    if (kicked?.[uid]) continue;
     // Rally alerts and mentions get through even in muted or left chats.
     const pinged = msg.everyone || msg.mentions?.[uid] || msg.rally || (ranks?.[uid] && msg.ranks?.[ranks[uid]]);
     if ((muted?.[uid]?.[ch] || left?.[uid]?.[ch]) && !pinged) continue;
@@ -312,10 +314,11 @@ async function translate(env, user, { ch, dm, ids, lang }) {
   // Direct messages: only the two players in the conversation; cached separately.
   const msgPath = dm ? `k5chat/dm/${pairOf(user.uid, String(dm))}/msgs` : `k5chat/msgs/${ch}`;
   const trPath = dm ? `k5chat/trdm/${pairOf(user.uid, String(dm))}` : `k5chat/tr/${ch}`;
-  const [me, channel, msgs, cache] = await Promise.all([
-    memberInfo(db, user.uid, env), dm ? null : db.get(`k5chat/channels/${ch}`), db.get(msgPath, range), db.get(trPath, range)
+  const [me, channel, msgs, cache, kicked] = await Promise.all([
+    memberInfo(db, user.uid, env), dm ? null : db.get(`k5chat/channels/${ch}`), db.get(msgPath, range), db.get(trPath, range),
+    dm ? null : db.get(`k5chat/kicks/${ch}/${user.uid}`)
   ]);
-  if (!dm && !canRead(channel, me)) throw new HttpError(403, 'You cannot read this channel.');
+  if (!dm && (!canRead(channel, me) || kicked)) throw new HttpError(403, 'You cannot read this channel.');
   const out = {}, save = {};
   for (const id of ids) {
     const m = msgs?.[id];
