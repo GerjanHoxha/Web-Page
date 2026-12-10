@@ -76,7 +76,8 @@ const S = {
   latest: {}, lastSeen: JSON.parse(localStorage.getItem('k5chat.seen') || '{}'),
   route: { tab: 'c' }, ch: null, msgs: [], reacts: {}, pins: {}, tr: {}, orig: new Set(),
   reply: null, mentionPick: {}, unsubs: [], chUnsubs: [], wantScroll: null, autoTr: localStorage.getItem('k5chat.autoTr') !== 'off',
-  typing: {}, typingSeen: {}, ranks: {}, roomAccess: {}, chmute: {}, left: {}, votes: {}, friends: {}, dmIndex: {}, homeTab: 'msgs', welcome: {}, status: {}, help: {}, gview: true
+  typing: {}, typingSeen: {}, ranks: {}, roomAccess: {}, chmute: {}, left: {}, votes: {}, friends: {}, dmIndex: {}, homeTab: 'msgs', welcome: {}, status: {}, help: {}, gview: true,
+  bank: {}, bankTab: 'res', bankMonth: '', bankQ: ''
 };
 // Direct messages live under k5chat/dm/<uidA_uidB>; in the app a DM is the "channel" dm:<other uid>.
 const isDM = id => typeof id === 'string' && id.startsWith('dm:');
@@ -322,7 +323,7 @@ function update() {
 function startApp() {
   const uid = S.user.uid;
   shell();
-  listen('k5chat/roles', 'roles', () => { seedChannels(); watchLatest(); update(); });
+  listen('k5chat/roles', 'roles', () => { S.rolesIn = true; seedChannels(); watchLatest(); syncBank(); update(); });
   listen('k5chat/channels', 'channels', () => { seedChannels(); watchLatest(); update(); });
   listen('k5chat/members', 'members', () => {
     const m = S.members[uid];
@@ -334,7 +335,8 @@ function startApp() {
   listen('k5chat/mutes', 'mutes', update);
   listen('k5chat/online', 'online', update);
   listen('k5chat/voice', 'voice', update);
-  listen('k5chat/ranks', 'ranks', update);
+  listen('k5chat/ranks', 'ranks', () => { S.ranksIn = true; syncBank(); update(); });
+  S.unsubs.push(() => { bankOff?.(); bankOff = null; S.bank = {}; S.ranksIn = S.rolesIn = false; });
   listen('k5chat/roomAccess', 'roomAccess', update);
   listen(`k5chat/chmute/${uid}`, 'chmute', update);
   listen(`k5chat/left/${uid}`, 'left', update);
@@ -423,7 +425,7 @@ function markSeen(id) {
 // ---------- routing ----------
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  const tab = ['c', 'events', 'voice', 'members', 'me', 'dm'].includes(parts[0]) ? parts[0] : 'c';
+  const tab = ['c', 'events', 'voice', 'members', 'me', 'dm', 'bank'].includes(parts[0]) ? parts[0] : 'c';
   S.route = { tab, a: parts[1] ? decodeURIComponent(parts[1]) : '', b: parts[2] ? decodeURIComponent(parts[2]) : '' };
   if (tab === 'c' && S.route.a) openChannel(S.route.a, S.route.b);
   else if (S.ch) closeChannel();
@@ -467,6 +469,7 @@ function renderSide() {
       <div class="side-h">Kingdom</div>
       <a class="side-item ${S.route.tab === 'events' ? 'on' : ''}" href="#/events"><span class="ico">📅</span><span>Events</span>${upcomingCount() ? `<span class="count">${upcomingCount()}</span>` : ''}</a>
       <a class="side-item ${S.route.tab === 'members' ? 'on' : ''}" href="#/members"><span class="ico">👥</span><span>Members</span><span class="count dim">${onlineCount()}</span></a>
+      ${canBank() ? `<a class="side-item ${S.route.tab === 'bank' ? 'on' : ''}" href="#/bank"><span class="ico">🏦</span><span>Tribe bank</span><span class="lock" title="R4, R5 and the king only">🔒</span></a>` : ''}
     </div>
     <a class="side-me ${S.route.tab === 'me' ? 'on' : ''}" href="#/me"><span class="av-wrap">${avatar(S.me?.name, S.user?.uid)}${dot(S.user?.uid)}</span><div><b>${esc(S.me?.name)} ${badge(S.user?.uid)}</b><small>${stOf(S.user?.uid)?.text ? esc(stOf(S.user.uid).text) : `${presenceText(S.user?.uid)} · Settings`}</small></div></a>`;
   $('[data-newch]', side)?.addEventListener('click', channelForm);
@@ -492,6 +495,7 @@ function renderTabs() {
     ['events', '📅', 'Events', upcomingCount() ? `<span class="pill">${upcomingCount()}</span>` : ''],
     ['voice', '🎙️', 'Voice', inVoice ? `<span class="pill green">${inVoice}</span>` : ''],
     ['members', '👥', 'Members', ''],
+    ...(canBank() ? [['bank', '🏦', 'Bank', '']] : []),
     ['me', '⚙️', 'Me', '']
   ].map(([id, ico, label, extra]) => `<a href="#/${id}" class="${t === id || (id === 'c' && t === 'dm') ? 'on' : ''}" ${t === id ? 'aria-current="page"' : ''}><span class="ti">${ico}${extra}</span><span>${label}</span></a>`).join('');
 }
@@ -519,6 +523,11 @@ function renderView(full) {
   if (t === 'members') return membersView();
   if (t === 'me') return meView(full);
   if (t === 'dm') return homeView();
+  if (t === 'bank') {
+    if (canBank()) return bankView();
+    if (S.ranksIn && S.rolesIn) return location.replace('#/c');
+    view.innerHTML = '<p class="loader">Loading…</p>';
+  }
 }
 
 // ---------- channels list (phones) ----------
@@ -1697,6 +1706,124 @@ function eventForm(id) {
       closeSheet(); toast(id ? 'Event saved.' : 'Event posted. Everyone gets a notification.');
     } catch (err) { toast(err.message, true); }
   };
+}
+
+// ---------- tribe bank (R4, R5 and the king only) ----------
+// Notes on what left the tribe bank (resources, crystal loans) and who paid into it each month.
+// Only R4, R5 and the king can see or write it; the database rules enforce the same (k5chat/bank).
+const canBank = (uid = S.user?.uid) => S.roles[uid] === 'king' || ['R4', 'R5'].includes(rankOf(uid));
+const monthKey = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+const monthName = key => { const [y, m] = key.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString([], { month: 'long', year: 'numeric' }); };
+const shiftMonth = (key, n) => { const [y, m] = key.split('-').map(Number); return monthKey(new Date(y, m - 1 + n, 1)); };
+const BANK_KINDS = {
+  res: { tab: '🌾 Resources', verb: 'donated from tribe bank to', add: '＋ Resource note', empty: 'No resource donations written down yet.' },
+  cry: { tab: '💎 Crystals', verb: 'loaned crystals from tribe bank to', add: '＋ Crystal loan', empty: 'No crystal loans written down yet.' }
+};
+let bankOff = null;
+function syncBank() {
+  if (canBank() && !bankOff) {
+    bankOff = fb.onValue(ref('k5chat/bank'), snap => { S.bank = snap.val() || {}; update(); }, err => { console.warn('[bank]', err.message); bankOff = null; });
+  } else if (!canBank() && bankOff) {
+    bankOff(); bankOff = null; S.bank = {};
+    if (S.route.tab === 'bank' && S.ranksIn && S.rolesIn) location.replace('#/c');
+  }
+}
+
+function bankView() {
+  const t = S.bankTab;
+  const hadFocus = document.activeElement?.id === 'bq';
+  let body = '';
+  if (t === 'month') body = bankMonthHtml();
+  else {
+    const q = S.bankQ.trim().toLowerCase();
+    const notes = Object.entries(S.bank[t] || {}).filter(([, n]) => !q || n.to.toLowerCase().includes(q) || n.byName.toLowerCase().includes(q) || (n.what || '').toLowerCase().includes(q))
+      .sort((a, b) => b[1].ts - a[1].ts);
+    const out = t === 'cry' ? Object.values(S.bank.cry || {}).filter(n => !n.back).reduce((sum, n) => sum + (n.amt || 0), 0) : 0;
+    body = `${t === 'cry' ? `<div class="bank-sum"><span>💎 Still out on loan</span><b>${out.toLocaleString()}</b></div>` : ''}
+      <div class="bank-bar"><input id="bq" class="search" type="search" placeholder="Search by player" value="${esc(S.bankQ)}"><button class="btn sm" data-banknew>${BANK_KINDS[t].add}</button></div>
+      ${notes.length ? notes.map(([id, n], i) => `${i === 0 || monthKey(new Date(notes[i - 1][1].ts)) !== monthKey(new Date(n.ts)) ? `<h3 class="sec">${monthName(monthKey(new Date(n.ts)))}</h3>` : ''}${bankNoteHtml(t, id, n)}`).join('')
+        : `<div class="empty">${t === 'cry' ? '💎' : '🌾'}<p>${q ? 'No notes match.' : BANK_KINDS[t].empty}</p></div>`}`;
+  }
+  const n = monthKey();
+  const missing = Object.keys(S.members).filter(uid => !S.bank.paid?.[n]?.[uid]).length;
+  $('#view').innerHTML = `<header class="top"><h1>Tribe bank <small>🔒 R4, R5 and the king</small></h1></header>
+    <div class="home-tabs bank-tabs"><button class="${t === 'res' ? 'on' : ''}" data-bt="res">${BANK_KINDS.res.tab}</button><button class="${t === 'cry' ? 'on' : ''}" data-bt="cry">${BANK_KINDS.cry.tab}</button><button class="${t === 'month' ? 'on' : ''}" data-bt="month">🗓️ Monthly${missing ? ` <span class="pill-in">${missing}</span>` : ''}</button></div>
+    <div class="scroll pad bank">${body}</div>`;
+  const v = $('#view');
+  $$('[data-bt]', v).forEach(b => b.onclick = () => { S.bankTab = b.dataset.bt; bankView(); });
+  $('[data-banknew]', v)?.addEventListener('click', () => bankForm(t));
+  $$('[data-bankedit]', v).forEach(b => b.onclick = () => bankForm(t, b.dataset.bankedit));
+  $$('[data-back]', v).forEach(b => b.onclick = async () => {
+    const id = b.dataset.back;
+    try { await fb.set(ref(`k5chat/bank/cry/${id}/back`), S.bank.cry?.[id]?.back ? null : true); } catch (e) { toast(e.message, true); }
+  });
+  $$('[data-mon]', v).forEach(b => b.onclick = () => { S.bankMonth = shiftMonth(S.bankMonth || monthKey(), Number(b.dataset.mon)); bankView(); });
+  $$('[data-paid]', v).forEach(b => b.onclick = async () => {
+    const uid = b.dataset.paid, m = S.bankMonth || monthKey();
+    try { await fb.set(ref(`k5chat/bank/paid/${m}/${uid}`), S.bank.paid?.[m]?.[uid] ? null : S.me.name); } catch (e) { toast(e.message, true); }
+  });
+  const bq = $('#bq', v);
+  if (bq) { bq.oninput = () => { S.bankQ = bq.value; bankView(); }; if (hadFocus) { const x = $('#bq'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }
+}
+
+function bankNoteHtml(kind, id, n) {
+  const mine = n.by === S.user.uid;
+  return `<article class="bnote ${kind === 'cry' && n.back ? 'done' : ''}">
+    <p class="bnote-line"><span class="${nameCls(n.by)}">${esc(n.byName)}</span> ${BANK_KINDS[kind].verb} <b class="bnote-to">${esc(n.to)}</b></p>
+    ${kind === 'cry' ? `<p class="bnote-amt">💎 ${Number(n.amt).toLocaleString()} crystals</p>` : ''}
+    ${n.what ? `<p class="bnote-what">${esc(n.what)}</p>` : ''}
+    <div class="bnote-foot"><time>${fmtWhen(n.ts)}</time>
+      ${kind === 'cry' ? `<button class="bnote-back ${n.back ? 'on' : ''}" data-back="${id}" aria-pressed="${Boolean(n.back)}">${n.back ? '✅ Paid back' : '⏳ Not paid back'}</button>` : ''}
+      ${mine || isKing() ? `<button class="link sm" data-bankedit="${id}">Edit</button>` : ''}</div>
+  </article>`;
+}
+
+function bankForm(kind, id) {
+  const n = id ? S.bank[kind]?.[id] : null;
+  const cry = kind === 'cry';
+  const names = Object.values(S.members).map(m => m.name).sort((a, b) => a.localeCompare(b));
+  const s = sheet(`<h2>${n ? 'Edit note' : cry ? '💎 New crystal loan' : '🌾 New resource donation'}</h2><form class="form">
+    <p class="bnote-line preview"><span class="${nameCls(n?.by || S.user.uid)}">${esc(n?.byName || S.me.name)}</span> ${BANK_KINDS[kind].verb} <b class="bnote-to" data-prev>${esc(n?.to || '…')}</b></p>
+    <label><span>Player</span><input name="to" list="bank-names" maxlength="30" required autocomplete="off" placeholder="Player's in-game name" value="${esc(n?.to || '')}"></label>
+    <datalist id="bank-names">${names.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    ${cry ? `<label><span>Crystals</span><input name="amt" type="number" inputmode="numeric" min="1" max="1000000000" step="1" required placeholder="e.g. 5000" value="${n?.amt || ''}"></label>
+      <label><span>Note (optional)</span><textarea name="what" maxlength="300" rows="2" placeholder="e.g. Pays back after KvK">${esc(n?.what || '')}</textarea></label>`
+    : `<label><span>What was given</span><textarea name="what" maxlength="300" rows="3" required placeholder="e.g. 2M food, 1M wood, 500K stone">${esc(n?.what || '')}</textarea></label>`}
+    <div class="row">${n ? '<button class="btn ghost danger" type="button" data-del>Delete</button>' : '<button class="btn ghost" type="button" data-close>Cancel</button>'}<button class="btn">${n ? 'Save' : 'Add note'}</button></div></form>`);
+  const f = $('form', s);
+  f.to.oninput = () => { $('[data-prev]', s).textContent = f.to.value.trim() || '…'; };
+  $('[data-del]', s)?.addEventListener('click', async ev => {
+    if (!confirmInline(ev.currentTarget, 'delete the note')) return;
+    try { await fb.remove(ref(`k5chat/bank/${kind}/${id}`)); closeSheet(); toast('Note deleted.'); } catch (err) { toast(err.message, true); }
+  });
+  f.onsubmit = async ev => {
+    ev.preventDefault();
+    const to = f.to.value.trim(), what = f.what.value.trim();
+    if (!to) { toast('Write the player\'s name.', true); return; }
+    const toUid = Object.entries(S.members).find(([, m]) => m.name.toLowerCase() === to.toLowerCase())?.[0] || null;
+    const data = { by: n?.by || S.user.uid, byName: n?.byName || S.me.name, to, toUid, what: what || null, ts: n?.ts || fb.serverTimestamp() };
+    if (cry) { data.amt = Math.round(Number(f.amt.value)); data.back = n?.back || null; if (!(data.amt > 0)) { toast('Write how many crystals.', true); return; } }
+    try {
+      if (id) await fb.set(ref(`k5chat/bank/${kind}/${id}`), data);
+      else await fb.set(fb.push(ref(`k5chat/bank/${kind}`)), data);
+      closeSheet(); toast(id ? 'Note saved.' : 'Note added.');
+    } catch (err) { toast(err.message, true); }
+  };
+}
+
+function bankMonthHtml() {
+  const m = S.bankMonth || monthKey();
+  const paid = S.bank.paid?.[m] || {};
+  const all = Object.entries(S.members).sort((a, b) => a[1].name.localeCompare(b[1].name));
+  const yes = all.filter(([uid]) => paid[uid]), no = all.filter(([uid]) => !paid[uid]);
+  const row = ([uid, mm]) => `<li><div class="mrow"><span class="av-wrap">${avatar(mm.name, uid)}</span><span class="mn"><b><span class="${nameCls(uid)}">${esc(mm.name)}</span> ${badge(uid)}</b><small>${paid[uid] ? `Marked by ${esc(paid[uid])}` : 'Not donated yet'}</small></span>
+    <button class="bpaid ${paid[uid] ? 'on' : ''}" data-paid="${uid}" aria-pressed="${Boolean(paid[uid])}">${paid[uid] ? '✅ Donated' : 'Mark donated'}</button></div></li>`;
+  return `<div class="bank-month"><button class="mini" data-mon="-1" aria-label="Previous month">‹</button><b>${monthName(m)}</b><button class="mini" data-mon="1" aria-label="Next month" ${m >= monthKey() ? 'disabled' : ''}>›</button></div>
+    <div class="bank-sum two"><span>✅ Donated <b>${yes.length}</b></span><span>❌ Not yet <b>${no.length}</b></span></div>
+    <h3 class="sec">Not donated yet — ${no.length}</h3>
+    ${no.length ? `<ul class="members">${no.map(row).join('')}</ul>` : '<p class="fine left">Everyone has donated this month. 🎉</p>'}
+    <h3 class="sec">Donated — ${yes.length}</h3>
+    ${yes.length ? `<ul class="members">${yes.map(row).join('')}</ul>` : '<p class="fine left">Nobody marked yet. Tap "Mark donated" next to a player.</p>'}`;
 }
 
 // ---------- voice ----------

@@ -57,7 +57,10 @@ in the app under **Me**.
 4. Make officers in **Members** → tap a player → **Make officer**. Only the king, moderators and officers see the Officers
    channel (and any channel marked Private). Officers have no moderator powers.
    The Council voice room is for the king, moderators and R4/R5 players.
-5. Players set their own profile picture in **Me** → tap their picture (needs Photos, below).
+5. **Tribe bank** (🏦 tab): only players with rank **R4** or **R5** and the 👑 King see it. They write notes for resources
+   given from the tribe bank, crystal loans (with a "paid back" switch) and tick who donated to the bank each month.
+   Give ranks in **Members** → tap a player → Rank. The database rules block everyone else from reading it (`k5chat/bank`).
+6. Players set their own profile picture in **Me** → tap their picture (needs Photos, below).
 
 ## Optional: better translations with DeepL
 
