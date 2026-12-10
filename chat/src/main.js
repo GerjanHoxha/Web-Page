@@ -77,7 +77,7 @@ const S = {
   route: { tab: 'c' }, ch: null, msgs: [], reacts: {}, pins: {}, tr: {}, orig: new Set(),
   reply: null, mentionPick: {}, unsubs: [], chUnsubs: [], wantScroll: null, autoTr: localStorage.getItem('k5chat.autoTr') !== 'off',
   typing: {}, typingSeen: {}, ranks: {}, roomAccess: {}, chmute: {}, left: {}, votes: {}, friends: {}, dmIndex: {}, homeTab: 'msgs', welcome: {}, status: {}, help: {}, gview: true,
-  bank: {}, bankTab: 'res', bankMonth: '', bankQ: '', kicks: {}
+  bank: {}, bankTab: 'res', bankMonth: '', bankQ: '', farms: {}, myFarms: {}, kicks: {}
 };
 // Direct messages live under k5chat/dm/<uidA_uidB>; in the app a DM is the "channel" dm:<other uid>.
 const isDM = id => typeof id === 'string' && id.startsWith('dm:');
@@ -284,6 +284,7 @@ function joinScreen(note = '') {
     const btn = $('button[type=submit]', form);
     const n = form.name.value.trim().slice(0, 24), code = form.code.value.trim();
     if (!n) return joinScreen('Type your in-game name.');
+    if (await usedByFarm(n)) return joinScreen(`"${n}" is already linked as someone's farm. Every account needs its own name.`);
     btn.disabled = true; btn.textContent = 'Joining…';
     const uid = S.user.uid;
     try {
@@ -349,7 +350,8 @@ function startApp() {
   listen('k5chat/online', 'online', update);
   listen('k5chat/voice', 'voice', update);
   listen('k5chat/ranks', 'ranks', () => { S.ranksIn = true; syncBank(); update(); });
-  S.unsubs.push(() => { bankOff?.(); bankOff = null; S.bank = {}; S.ranksIn = S.rolesIn = false; });
+  S.unsubs.push(() => { bankOff?.(); bankOff = null; S.bank = {}; S.farms = {}; S.ranksIn = S.rolesIn = false; });
+  listen(`k5chat/farms/${uid}`, 'myFarms', () => { if (S.route.tab === 'me') meView(true); });
   listen('k5chat/roomAccess', 'roomAccess', update);
   listen('k5chat/kicks', 'kicks', () => {
     // Removed from the channel that is open right now: leave it. Added back: start watching it again.
@@ -1827,6 +1829,16 @@ function eventForm(id) {
 // Notes on what left the tribe bank (resources, crystal loans) and who paid into it each month.
 // Only R4, R5 and the king can see or write it; the database rules enforce the same (k5chat/bank).
 const canBank = (uid = S.user?.uid) => S.roles[uid] === 'king' || ['R4', 'R5'].includes(rankOf(uid));
+// Farm accounts: a player's other accounts in the game, linked in Me. Only the player and the bank (R4, R5, king) see them.
+const farmList = () => Object.entries(S.farms).filter(([uid]) => S.members[uid]).flatMap(([uid, fs]) => Object.entries(fs || {}).map(([fid, f]) => ({ uid, fid, name: f.name })));
+const farmOwner = name => { const f = farmList().find(x => x.name.toLowerCase() === String(name).toLowerCase()); return f ? S.members[f.uid].name : ''; };
+// One name, one account: no two players or farms may share a name (letter case ignored).
+const BAD_NAME = /[.#$[\]/]/;
+const usedByPlayer = (name, exceptUid = S.user?.uid) => Object.entries(S.members).some(([uid, m]) => uid !== exceptUid && m.name.toLowerCase() === name.toLowerCase());
+async function usedByFarm(name) {
+  if (BAD_NAME.test(name)) return false;
+  try { return (await fb.get(ref(`k5chat/farmNames/${name.toLowerCase()}`))).exists(); } catch { return false; }
+}
 const monthKey = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
 const monthName = key => { const [y, m] = key.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString([], { month: 'long', year: 'numeric' }); };
 const shiftMonth = (key, n) => { const [y, m] = key.split('-').map(Number); return monthKey(new Date(y, m - 1 + n, 1)); };
@@ -1837,9 +1849,13 @@ const BANK_KINDS = {
 let bankOff = null;
 function syncBank() {
   if (canBank() && !bankOff) {
-    bankOff = fb.onValue(ref('k5chat/bank'), snap => { S.bank = snap.val() || {}; update(); }, err => { console.warn('[bank]', err.message); bankOff = null; });
+    const offs = [
+      fb.onValue(ref('k5chat/bank'), snap => { S.bank = snap.val() || {}; update(); }, err => console.warn('[bank]', err.message)),
+      fb.onValue(ref('k5chat/farms'), snap => { S.farms = snap.val() || {}; update(); }, err => console.warn('[farms]', err.message))
+    ];
+    bankOff = () => offs.forEach(f => f());
   } else if (!canBank() && bankOff) {
-    bankOff(); bankOff = null; S.bank = {};
+    bankOff(); bankOff = null; S.bank = {}; S.farms = {};
     if (S.route.tab === 'bank' && S.ranksIn && S.rolesIn) location.replace('#/c');
   }
 }
@@ -1860,7 +1876,7 @@ function bankView() {
         : `<div class="empty">${t === 'cry' ? '💎' : '🌾'}<p>${q ? 'No notes match.' : BANK_KINDS[t].empty}</p></div>`}`;
   }
   const n = monthKey();
-  const missing = Object.keys(S.members).filter(uid => !S.bank.paid?.[n]?.[uid]).length;
+  const missing = bankAccounts(n).filter(a => !a.by).length;
   $('#view').innerHTML = `<header class="top"><h1>Tribe bank <small>🔒 R4, R5 and the king</small></h1></header>
     <div class="home-tabs bank-tabs"><button class="${t === 'res' ? 'on' : ''}" data-bt="res">${BANK_KINDS.res.tab}</button><button class="${t === 'cry' ? 'on' : ''}" data-bt="cry">${BANK_KINDS.cry.tab}</button><button class="${t === 'month' ? 'on' : ''}" data-bt="month">🗓️ Monthly${missing ? ` <span class="pill-in">${missing}</span>` : ''}</button></div>
     <div class="scroll pad bank">${body}</div>`;
@@ -1874,8 +1890,9 @@ function bankView() {
   });
   $$('[data-mon]', v).forEach(b => b.onclick = () => { S.bankMonth = shiftMonth(S.bankMonth || monthKey(), Number(b.dataset.mon)); bankView(); });
   $$('[data-paid]', v).forEach(b => b.onclick = async () => {
-    const uid = b.dataset.paid, m = S.bankMonth || monthKey();
-    try { await fb.set(ref(`k5chat/bank/paid/${m}/${uid}`), S.bank.paid?.[m]?.[uid] ? null : S.me.name); } catch (e) { toast(e.message, true); }
+    const a = bankAccounts(S.bankMonth || monthKey()).find(x => x.key === b.dataset.paid);
+    if (!a) return;
+    try { await fb.set(ref(`k5chat/bank/${a.path}`), a.by ? null : S.me.name); } catch (e) { toast(e.message, true); }
   });
   const bq = $('#bq', v);
   if (bq) { bq.oninput = () => { S.bankQ = bq.value; bankView(); }; if (hadFocus) { const x = $('#bq'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }
@@ -1884,7 +1901,7 @@ function bankView() {
 function bankNoteHtml(kind, id, n) {
   const mine = n.by === S.user.uid;
   return `<article class="bnote ${kind === 'cry' && n.back ? 'done' : ''}">
-    <p class="bnote-line"><span class="${nameCls(n.by)}">${esc(n.byName)}</span> ${BANK_KINDS[kind].verb} <b class="bnote-to">${esc(n.to)}</b></p>
+    <p class="bnote-line"><span class="${nameCls(n.by)}">${esc(n.byName)}</span> ${BANK_KINDS[kind].verb} <b class="bnote-to">${esc(n.to)}</b>${farmOwner(n.to) && !S.members[n.toUid] ? ` <span class="farm-tag">🌾 farm of ${esc(farmOwner(n.to))}</span>` : ''}</p>
     ${kind === 'cry' ? `<p class="bnote-amt">💎 ${Number(n.amt).toLocaleString()} crystals</p>` : ''}
     ${n.what ? `<p class="bnote-what">${esc(n.what)}</p>` : ''}
     <div class="bnote-foot"><time>${fmtWhen(n.ts)}</time>
@@ -1900,7 +1917,7 @@ function bankForm(kind, id) {
   const s = sheet(`<h2>${n ? 'Edit note' : cry ? '💎 New crystal loan' : '🌾 New resource donation'}</h2><form class="form">
     <p class="bnote-line preview"><span class="${nameCls(n?.by || S.user.uid)}">${esc(n?.byName || S.me.name)}</span> ${BANK_KINDS[kind].verb} <b class="bnote-to" data-prev>${esc(n?.to || '…')}</b></p>
     <label><span>Player</span><input name="to" list="bank-names" maxlength="30" required autocomplete="off" placeholder="Player's in-game name" value="${esc(n?.to || '')}"></label>
-    <datalist id="bank-names">${names.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <datalist id="bank-names">${names.map(x => `<option value="${esc(x)}">`).join('')}${farmList().map(f => `<option value="${esc(f.name)}" label="🌾 Farm of ${esc(S.members[f.uid].name)}">`).join('')}</datalist>
     ${cry ? `<label><span>Crystals</span><input name="amt" type="number" inputmode="numeric" min="1" max="1000000000" step="1" required placeholder="e.g. 5000" value="${n?.amt || ''}"></label>
       <label><span>Note (optional)</span><textarea name="what" maxlength="300" rows="2" placeholder="e.g. Pays back after KvK">${esc(n?.what || '')}</textarea></label>`
     : `<label><span>What was given</span><textarea name="what" maxlength="300" rows="3" required placeholder="e.g. 2M food, 1M wood, 500K stone">${esc(n?.what || '')}</textarea></label>`}
@@ -1926,19 +1943,30 @@ function bankForm(kind, id) {
   };
 }
 
+// Every player and their linked farms for one month, with who marked them as donated (by).
+function bankAccounts(m) {
+  const paid = S.bank.paid?.[m] || {}, fpaid = S.bank.fpaid?.[m] || {};
+  return Object.entries(S.members).sort((a, b) => a[1].name.localeCompare(b[1].name)).flatMap(([uid, mm]) => [
+    { key: uid, uid, name: mm.name, by: paid[uid] || '', path: `paid/${m}/${uid}` },
+    ...Object.entries(S.farms[uid] || {}).sort((a, b) => a[1].name.localeCompare(b[1].name))
+      .map(([fid, f]) => ({ key: `${uid}/${fid}`, uid, fid, name: f.name, owner: mm.name, by: fpaid[uid]?.[fid] || '', path: `fpaid/${m}/${uid}/${fid}` }))
+  ]);
+}
+
 function bankMonthHtml() {
   const m = S.bankMonth || monthKey();
-  const paid = S.bank.paid?.[m] || {};
-  const all = Object.entries(S.members).sort((a, b) => a[1].name.localeCompare(b[1].name));
-  const yes = all.filter(([uid]) => paid[uid]), no = all.filter(([uid]) => !paid[uid]);
-  const row = ([uid, mm]) => `<li><div class="mrow"><span class="av-wrap">${avatar(mm.name, uid)}</span><span class="mn"><b><span class="${nameCls(uid)}">${esc(mm.name)}</span> ${badge(uid)}</b><small>${paid[uid] ? `Marked by ${esc(paid[uid])}` : 'Not donated yet'}</small></span>
-    <button class="bpaid ${paid[uid] ? 'on' : ''}" data-paid="${uid}" aria-pressed="${Boolean(paid[uid])}">${paid[uid] ? '✅ Donated' : 'Mark donated'}</button></div></li>`;
+  const all = bankAccounts(m);
+  const yes = all.filter(a => a.by), no = all.filter(a => !a.by);
+  const row = a => `<li class="${a.fid ? 'farm-row' : ''}"><div class="mrow">${a.fid ? '<span class="av farm-av">🌾</span>' : `<span class="av-wrap">${avatar(a.name, a.uid)}</span>`}
+    <span class="mn"><b>${a.fid ? esc(a.name) : `<span class="${nameCls(a.uid)}">${esc(a.name)}</span> ${badge(a.uid)}`}</b><small>${a.fid ? `Farm of ${esc(a.owner)} · ` : ''}${a.by ? `Marked by ${esc(a.by)}` : 'Not donated yet'}</small></span>
+    <button class="bpaid ${a.by ? 'on' : ''}" data-paid="${esc(a.key)}" aria-pressed="${Boolean(a.by)}">${a.by ? '✅ Donated' : 'Mark donated'}</button></div></li>`;
   return `<div class="bank-month"><button class="mini" data-mon="-1" aria-label="Previous month">‹</button><b>${monthName(m)}</b><button class="mini" data-mon="1" aria-label="Next month" ${m >= monthKey() ? 'disabled' : ''}>›</button></div>
     <div class="bank-sum two"><span>✅ Donated <b>${yes.length}</b></span><span>❌ Not yet <b>${no.length}</b></span></div>
     <h3 class="sec">Not donated yet — ${no.length}</h3>
     ${no.length ? `<ul class="members">${no.map(row).join('')}</ul>` : '<p class="fine left">Everyone has donated this month. 🎉</p>'}
     <h3 class="sec">Donated — ${yes.length}</h3>
-    ${yes.length ? `<ul class="members">${yes.map(row).join('')}</ul>` : '<p class="fine left">Nobody marked yet. Tap "Mark donated" next to a player.</p>'}`;
+    ${yes.length ? `<ul class="members">${yes.map(row).join('')}</ul>` : '<p class="fine left">Nobody marked yet. Tap "Mark donated" next to a player.</p>'}
+    <p class="fine left">🌾 Farms are the extra game accounts players link in Me → Farm accounts.</p>`;
 }
 
 // ---------- voice ----------
@@ -2045,6 +2073,28 @@ function memberSheet(uid) {
 }
 
 // ---------- me / settings ----------
+function farmForm() {
+  const s = sheet(`<h2>🌾 Link farm account</h2><form class="form">
+    <label><span>Farm's in-game name</span><input name="name" maxlength="24" required autocomplete="off" placeholder="The farm's name in the game"></label>
+    <p class="fine left">Only you and the tribe bank (R4, R5 and the king) see your farms.</p>
+    <div class="row"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn">Link farm</button></div></form>`);
+  const f = $('form', s);
+  f.name.focus();
+  f.onsubmit = async ev => {
+    ev.preventDefault();
+    const name = f.name.value.trim().slice(0, 24);
+    if (!name) return;
+    if (Object.values(S.myFarms).some(x => x.name.toLowerCase() === name.toLowerCase())) { toast('That farm is already linked.', true); return; }
+    if (BAD_NAME.test(name)) { toast('A name can\'t have . # $ [ ] or /', true); return; }
+    if (name.toLowerCase() === S.me.name.toLowerCase() || usedByPlayer(name)) { toast(`"${name}" is already a player's name. Every account needs its own name.`, true); return; }
+    const fid = fb.push(ref(`k5chat/farms/${S.user.uid}`)).key;
+    try {
+      await fb.update(ref('k5chat'), { [`farmNames/${name.toLowerCase()}`]: S.user.uid, [`farms/${S.user.uid}/${fid}`]: { name, ts: fb.serverTimestamp() } });
+      closeSheet(); toast(`${name} linked.`);
+    } catch { toast(`"${name}" is already used by another account. Every account needs its own name.`, true); }
+  };
+}
+
 function meView(full) {
   if (!full && $('#view [data-me]')) return;
   const pushOn = push.isOn();
@@ -2058,6 +2108,12 @@ function meView(full) {
         <label><span>My language</span><select name="lang">${langOptions(S.me.lang)}</select></label>
         <label class="check"><input type="checkbox" name="autotr" ${S.autoTr ? 'checked' : ''}> Translate messages into my language</label>
         <button class="btn" data-save>Save</button>
+      </section>
+      <section class="panel form">
+        <h3>🌾 Farm accounts</h3>
+        <p class="fine left">Have more accounts in the game? Link them so the tribe bank can keep track of their donations. Only you and the tribe bank (R4, R5 and the king) see them.</p>
+        ${Object.keys(S.myFarms).length ? `<ul class="farm-list">${Object.entries(S.myFarms).sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([fid, f]) => `<li><span>🌾 ${esc(f.name)}</span><button class="mini" data-farmdel="${fid}" aria-label="Unlink ${esc(f.name)}">✕</button></li>`).join('')}</ul>` : ''}
+        <button class="btn ghost" data-farmadd>＋ Link farm account</button>
       </section>
       <section class="panel form">
         <h3>Notifications</h3>
@@ -2075,6 +2131,12 @@ function meView(full) {
     </div>`;
   const v = $('#view');
   $('[data-status]', v).onclick = statusSheet;
+  $('[data-farmadd]', v).onclick = farmForm;
+  $$('[data-farmdel]', v).forEach(b => b.onclick = async () => {
+    if (!confirmInline(b, 'unlink')) return;
+    const f = S.myFarms[b.dataset.farmdel];
+    try { await fb.update(ref('k5chat'), { [`farms/${S.user.uid}/${b.dataset.farmdel}`]: null, ...(f && !BAD_NAME.test(f.name) ? { [`farmNames/${f.name.toLowerCase()}`]: null } : {}) }); toast('Farm unlinked.'); } catch (e) { toast(e.message, true); }
+  });
   const picFile = $('[data-picfile]', v);
   $$('[data-pic]', v).forEach(b => b.onclick = () => picFile?.click());
   picFile?.addEventListener('change', () => { const f = picFile.files?.[0]; picFile.value = ''; if (f) setProfilePic(f); });
@@ -2085,6 +2147,7 @@ function meView(full) {
   $('[data-save]', v).onclick = async () => {
     const name = $('[name=name]', v).value.trim().slice(0, 24);
     if (!name) { toast('Type a name.', true); return; }
+    if (name.toLowerCase() !== S.me.name.toLowerCase() && (usedByPlayer(name) || await usedByFarm(name))) { toast(`"${name}" is already used by another account. Every account needs its own name.`, true); return; }
     S.autoTr = $('[name=autotr]', v).checked;
     localStorage.setItem('k5chat.autoTr', S.autoTr ? 'on' : 'off');
     try {

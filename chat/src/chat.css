@@ -550,10 +550,17 @@ h3.sec { font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: up
 .bank-month { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 10px; }
 .bank-month b { font-family: var(--head); color: var(--gold); min-width: 10ch; text-align: center; }
 .bank-month .mini:disabled { opacity: .3; }
-.members .bpaid { display: inline-block; width: auto; flex: none; padding: 6px 12px; border: 1px solid var(--edge); border-radius: 999px; }
-.members .bpaid:not(.on) { border-color: var(--gold-deep); }
-.members .bpaid.on { border-color: var(--green); }
+.bank .members .mrow button.bpaid { display: inline-block; width: auto; flex: none; padding: 6px 12px; border: 1px solid var(--gold-deep); border-radius: 999px; background: rgba(0,0,0,.25); text-align: center; }
+.bank .members .mrow button.bpaid.on { border-color: var(--green); background: rgba(95,191,106,.12); }
 @media (max-width: 520px) {
   .bank-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 8px 10px; }
   .bank-tabs button { padding: 7px 4px; font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* ---------- linked farm accounts ---------- */
+.farm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.farm-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 12px; background: rgba(0,0,0,.2); }
+.farm-list .mini { width: auto; min-width: 30px; padding: 0 8px; }
+.farm-tag { font-size: .78rem; color: var(--muted); white-space: nowrap; }
+.members li.farm-row { margin-left: 22px; }
+.farm-av { display: grid; place-items: center; background: #2a1c12; border: 1px solid var(--edge); font-size: 1.1rem; }
