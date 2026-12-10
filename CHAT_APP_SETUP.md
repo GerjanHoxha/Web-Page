@@ -90,6 +90,10 @@ Photos are shrunk on the phone (longest side 1600px, usually 100-400 KB) and sto
   `reacts`, `pins`, `tr` (cached translations), `events`, `rsvp`, `online`, `typing` (who is typing right now), `voice` (who is in which room), `push` (phone tokens,
   never readable by players), and server-only `queue`, `notified`, `reminded`.
 - Joining needs the kingdom code once (the same `rosterJoinKeys` check as the website roster).
+- Spam limit: at most 5 messages in any 5 seconds per player, channels and DMs together. Every message is written together with a stamp in
+  `k5chat/rate/<uid>` (five time slots); the rules refuse a message whose stamp is missing or whose reused slot is under 5 seconds old,
+  so a bot cannot get around it. The app shows a short cooldown note instead of an error. Publish the rules only after the new app is live,
+  or players on the old app cannot send messages until they reload.
 
 ## Testing locally
 
