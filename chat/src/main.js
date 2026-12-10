@@ -10,6 +10,23 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const app = document.getElementById('app');
+
+// iPhone: keep the app pinned to the screen. Safari can still pinch-zoom an installed app and slide
+// the whole page up under the camera when the keyboard opens or a swipe drags it, so:
+// no pinch (gesture* is Safari's pinch event), and the app always fills exactly the visible area.
+['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const fit = () => {
+    const kb = vv.height < window.innerHeight - 1;
+    app.style.height = kb ? `${Math.round(vv.height)}px` : '';
+    app.style.transform = kb && vv.offsetTop ? `translateY(${Math.round(vv.offsetTop)}px)` : '';
+    if (!kb && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
+  };
+  vv.addEventListener('resize', fit);
+  vv.addEventListener('scroll', fit);
+}
 const REACTS = { like: '👍', love: '❤️', haha: '😂', fire: '🔥', axe: '🪓', wow: '😮', sad: '😢' };
 const DEFAULT_CHANNELS = {
   announce: { name: 'Announcements', icon: '📢', desc: 'News from the king and council', order: 0, locked: true },
@@ -715,11 +732,11 @@ function chatView(full) {
     if (Object.keys(S.channels).length) $('#view').innerHTML = `<header class="top"><a class="back" href="#/c">‹</a><h1>Channel not found</h1></header>`;
     return;
   }
-  if (!full && $('#msgs')) { renderChatHead(); renderNote(); renderBanner(); renderComposerState(); renderMsgs(); return; }
-  $('#view').innerHTML = `<header class="top chat-top"></header><div class="note-slot"></div><div class="banner-slot"></div>
+  if (!full && $('#msgs')) { renderChatHead(); renderNote(); renderComposerState(); renderMsgs(); return; }
+  $('#view').innerHTML = `<header class="top chat-top"></header><div class="note-slot"></div>
     <div class="msgs scroll" id="msgs" aria-live="polite"></div>
     <div class="composer-wrap"></div>`;
-  renderChatHead(); renderNote(); renderBanner(); renderComposer(); renderMsgs();
+  renderChatHead(); renderNote(); renderComposer(); renderMsgs();
 }
 
 // Pinned note (channel rules) at the top of a channel. Tap to read it all.
@@ -819,18 +836,6 @@ function statusSheet() {
     const text = st.text.trim().slice(0, 40);
     save(st.s === 'online' && !text ? null : { s: st.s, ...(text ? { text } : {}), until: endOfDay() });
   };
-}
-
-// Countdown to the next event (within a day) at the top of every chat.
-function renderBanner() {
-  const slot = $('.banner-slot');
-  if (!slot) return;
-  const now = Date.now();
-  const next = Object.entries(S.events).filter(([, e]) => e.at > now - 3600000 && e.at < now + 86400000).sort((a, b) => a[1].at - b[1].at)[0];
-  const key = next ? `${next[0]}:${next[1].at}:${next[1].title}` : '';
-  if (slot.dataset.key === key) return;
-  slot.dataset.key = key;
-  slot.innerHTML = next ? `<a class="ev-banner" href="#/events/${next[0]}"><span>📅</span><b>${esc(next[1].title)}</b><span class="ev-count" data-count="${next[1].at}">${countdown(next[1].at)}</span></a>` : '';
 }
 
 function renderChatHead() {

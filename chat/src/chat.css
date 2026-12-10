@@ -11,6 +11,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--night); color: var(--bone); font: 16px/1.4 var(--body); -webkit-text-size-adjust: 100%; }
 html { overflow: hidden; overscroll-behavior: none; }
+/* iPhone: pinned, so a swipe can never drag the page up under the camera or sideways. */
+html, body { position: fixed; inset: 0; width: 100%; }
 body { overflow: hidden; overscroll-behavior: none; }
 /* App feel on phones: fingers scroll, they never pinch, double-tap or swipe the whole screen bigger.
    Sideways swipes in the chat go to our own swipe-to-reply and channel-circles code. */
@@ -19,7 +21,7 @@ html, body, body * { touch-action: pan-x pan-y; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: var(--gold); }
-#app { height: 100%; }
+#app { height: 100%; overflow: hidden; }
 .hidden { display: none !important; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
