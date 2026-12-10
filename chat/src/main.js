@@ -502,7 +502,7 @@ function renderCallbar() {
   const room = voice.call.room;
   if (!room || S.route.tab === 'voice') { bar.hidden = true; return; }
   bar.hidden = false;
-  bar.innerHTML = `<a href="#/voice" class="cb-room"><span class="live"></span>${esc(rooms()[room]?.name || room)} · ${Object.keys(S.voice[room] || {}).length} in call</a>
+  bar.innerHTML = `<a href="#/voice" class="cb-room"><span class="live"></span>${esc(rooms()[room]?.name || room)} · ${voice.call.reconnecting ? 'Reconnecting…' : `${Object.keys(S.voice[room] || {}).length} in call`}</a>
     ${voice.call.listener ? '<span class="cb-btn" title="Listening">🎧</span>' : `<button class="cb-btn" data-mute>${voice.call.muted ? '🔇' : '🎙️'}</button>`}<button class="cb-btn leave" data-leave>Leave</button>`;
   $('[data-mute]', bar)?.addEventListener('click', () => voice.toggleMute());
   $('[data-leave]', bar).onclick = () => voice.leave();
@@ -1711,9 +1711,11 @@ function voiceView() {
       ${voice.call.error ? `<div class="note bad">${esc(voice.call.error)}</div>` : ''}
       ${cur ? `<section class="incall">
         <h2><span class="live"></span> ${esc(rooms()[cur]?.name)}</h2>
+        ${voice.call.reconnecting ? '<div class="note">📶 Reconnecting to the room…</div>' : ''}
         <div class="people">${Object.entries(S.voice[cur] || {}).map(([uid, p]) => `<div class="person ${voice.call.speaking.has(p.aid) ? 'speaking' : ''}">${avatar(p.name, uid, 'lg')}<span>${esc(p.name)}</span>${p.muted ? '<i class="mic-off">🔇</i>' : ''}</div>`).join('')}</div>
         <div class="call-ctl">${voice.call.listener ? '' : `<button class="round ${voice.call.muted ? 'off' : ''}" data-mute aria-label="${voice.call.muted ? 'Unmute' : 'Mute'}">${voice.call.muted ? '🔇' : '🎙️'}</button>`}<button class="round leave" data-leave aria-label="Leave">📞</button></div>
-        <p class="fine">${voice.call.listener ? '🎧 You are listening. The king chose who can speak in this room.' : voice.call.muted ? 'You are muted.' : 'Your microphone is on.'} Keep the app open while you talk.</p>
+        <p class="fine">${voice.call.listener ? '🎧 You are listening. The king chose who can speak in this room.' : voice.call.muted ? 'You are muted.' : 'Your microphone is on.'}</p>
+        <p class="fine">${/iPad|iPhone|iPod/.test(navigator.userAgent) ? '📱 You can switch to the game. If your iPhone pauses the call there, it reconnects by itself when you come back here.' : '📱 You can switch to the game and keep talking. Leave the room here or from your notifications.'}</p>
       </section>` : ''}
       <div class="rooms">${roomList.map(([id, r]) => {
         const people = Object.entries(S.voice[id] || {});
@@ -1725,7 +1727,7 @@ function voiceView() {
         </article>`;
       }).join('')}</div>
     </div>`;
-  $$('[data-join]').forEach(b => b.onclick = () => voice.join(b.dataset.join, { uid: S.user.uid, name: S.me.name }));
+  $$('[data-join]').forEach(b => b.onclick = () => voice.join(b.dataset.join, { uid: S.user.uid, name: S.me.name, roomName: rooms()[b.dataset.join]?.name }));
   $$('[data-roomset]').forEach(b => b.onclick = () => {
     const id = b.dataset.roomset;
     accessEditor(`Who can speak in ${rooms()[id]?.name || id}?`, S.roomAccess[id], acc => fb.set(ref(`k5chat/roomAccess/${id}`), acc.who === 'all' ? null : acc));
