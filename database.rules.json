@@ -942,6 +942,17 @@
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24 && root.child('k5chat/members/' + $uid).exists()"
             }
           }
+        },
+        "fpaid": {
+          "$month": {
+            ".validate": "$month.matches(/^20[0-9][0-9]-(0[1-9]|1[0-2])$/)",
+            "$uid": {
+              "$fid": {
+                ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && (root.child('k5chat/roles/' + auth.uid).val() === 'king' || root.child('k5chat/ranks/' + auth.uid).val() === 'R4' || root.child('k5chat/ranks/' + auth.uid).val() === 'R5')",
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24 && root.child('k5chat/farms/' + $uid + '/' + $fid).exists()"
+              }
+            }
+          }
         }
       },
       "kicks": {
@@ -966,6 +977,32 @@
               ".validate": false
             }
           }
+        }
+      },
+      "farms": {
+        ".read": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && (root.child('k5chat/roles/' + auth.uid).val() === 'king' || root.child('k5chat/ranks/' + auth.uid).val() === 'R4' || root.child('k5chat/ranks/' + auth.uid).val() === 'R5')",
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$fid": {
+            ".write": "((auth != null && auth.provider !== 'anonymous') && root.child('k5chat/members/' + auth.uid).exists() && !root.child('k5chat/bans/' + auth.uid).exists()) && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['name', 'ts'])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24 && !newData.val().matches(/[.#$\\[\\]\\/]/) && newData.parent().parent().parent().parent().child('farmNames/' + newData.val().toLowerCase()).val() === auth.uid"
+            },
+            "ts": {
+              ".validate": "newData.val() === now || (data.exists() && newData.val() === data.val())"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
+      "farmNames": {
+        "$name": {
+          ".read": "(auth != null && auth.provider !== 'anonymous')",
+          ".write": "(auth != null && auth.provider !== 'anonymous') && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists()))",
+          ".validate": "newData.isString() && $name === $name.toLowerCase()"
         }
       }
     }
