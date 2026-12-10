@@ -10,7 +10,12 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--night); color: var(--bone); font: 16px/1.4 var(--body); -webkit-text-size-adjust: 100%; }
+html { overflow: hidden; overscroll-behavior: none; }
 body { overflow: hidden; overscroll-behavior: none; }
+/* App feel on phones: fingers scroll, they never pinch, double-tap or swipe the whole screen bigger.
+   Sideways swipes in the chat go to our own swipe-to-reply and channel-circles code. */
+html, body, body * { touch-action: pan-x pan-y; }
+#msgs, #msgs * { touch-action: pan-y; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: var(--gold); }
