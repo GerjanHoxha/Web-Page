@@ -151,14 +151,15 @@ async function memberInfo(db, uid, env) {
     db.get(`k5chat/members/${uid}`), db.get(`k5chat/roles/${uid}`), db.get(`k5chat/bans/${uid}`)
   ]);
   if (!member || ban) throw new HttpError(403, 'Only kingdom members can do that.');
-  return { ...member, uid, isMod: role === 'mod' || role === 'king' };
+  return { ...member, uid, isMod: role === 'mod' || role === 'king', isOfficer: role === 'officer' };
 }
 
 // Channel / voice room access: everyone, or only chosen ranks and players (the king and moderators always can).
 export const allowed = (access, uid, isMod, rank) =>
   !access || access.who !== 'some' || isMod || Boolean(access.allow?.[uid]) || Boolean(rank && access.ranks?.[rank]);
 
-const canRead = (channel, me) => channel && (!channel.private || me.isMod);
+// Private channels (Officers): the king, moderators and officers.
+const canRead = (channel, me) => channel && (!channel.private || me.isMod || me.isOfficer);
 
 // ---- voice ----
 async function voiceToken(env, user, { room }) {
@@ -168,7 +169,7 @@ async function voiceToken(env, user, { room }) {
   if (!spec) throw new HttpError(400, 'Unknown voice room.');
   const db = database(env);
   const [me, access, rank] = await Promise.all([memberInfo(db, user.uid, env), db.get(`k5chat/roomAccess/${room}`), db.get(`k5chat/ranks/${user.uid}`)]);
-  if (spec.mods && !me.isMod) throw new HttpError(403, 'This room is for the council only.');
+  if (spec.mods && !me.isMod && !['R4', 'R5'].includes(rank)) throw new HttpError(403, 'This room is for the council only.');
   const canSpeak = allowed(access, user.uid, me.isMod, rank);
   const uid = agoraUid(user.uid);
   const channel = `k500-${room}`;
@@ -203,7 +204,7 @@ async function notify(env, user, body, ctx) {
   // Every message notifies, except in channels the player muted or left (a mention still gets through).
   for (const [uid, m] of Object.entries(members || {})) {
     if (uid === msg.uid || bans?.[uid] || !pushes?.[uid] || m.notify === 'off') continue;
-    if (channel?.private && !isMod(uid)) continue;
+    if (channel?.private && !isMod(uid) && roles?.[uid] !== 'officer') continue;
     // Rally alerts and mentions get through even in muted or left chats.
     const pinged = msg.everyone || msg.mentions?.[uid] || msg.rally || (ranks?.[uid] && msg.ranks?.[ranks[uid]]);
     if ((muted?.[uid]?.[ch] || left?.[uid]?.[ch]) && !pinged) continue;

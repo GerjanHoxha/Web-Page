@@ -54,6 +54,10 @@ in the app under **Me**.
    The app makes that account the 👑 King and creates the channels: Announcements, General, War Room and Officers.
 2. Send the link to the kingdom. Players sign up with their in-game name, pick their language and type the kingdom code once.
 3. Make moderators in **Members** → tap a player → **Make moderator**.
+4. Make officers in **Members** → tap a player → **Make officer**. Only the king, moderators and officers see the Officers
+   channel (and any channel marked Private). Officers have no moderator powers.
+   The Council voice room is for the king, moderators and R4/R5 players.
+5. Players set their own profile picture in **Me** → tap their picture (needs Photos, below).
 
 ## Optional: better translations with DeepL
 

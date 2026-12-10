@@ -15,14 +15,21 @@ const DEFAULT_CHANNELS = {
   announce: { name: 'Announcements', icon: '📢', desc: 'News from the king and council', order: 0, locked: true },
   general: { name: 'General', icon: '💬', desc: 'Talk about anything', order: 1 },
   war: { name: 'War Room', icon: '⚔️', desc: 'KvK, rallies and battle plans', order: 2 },
-  officers: { name: 'Officers', icon: '🛡️', desc: 'King and moderators only', order: 3, private: true },
+  officers: { name: 'Officers', icon: '🛡️', desc: 'King, moderators and officers only', order: 3, private: true },
   reports: { name: 'Battle Reports', icon: '📸', desc: 'Share your battle report screenshots', order: 4, gallery: true }
 };
 const DEFAULT_ROOMS = { war: { name: 'War Room' }, hall: { name: 'Mead Hall' }, council: { name: 'Council', mods: true } };
 const rooms = () => S.cfg.rooms || DEFAULT_ROOMS;
 const ROOM_ICONS = { war: '⚔️', hall: '🍺', council: '🛡️' };
 const hue = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
-const avatar = (name, uid, cls = '') => `<span class="av ${cls}" style="--h:${hue(uid || name)}">${esc((name || '?').trim().charAt(0).toUpperCase())}</span>`;
+// A player's own picture when they set one (Me → Change picture), otherwise their first letter on a colored circle.
+const PIC_ID = /^[A-Za-z0-9_-]{22}$/;
+const picOf = uid => { const p = uid && S.members[uid]?.pic; return p && PIC_ID.test(p) ? p : ''; };
+const avatar = (name, uid, cls = '') => {
+  const pic = picOf(uid);
+  return pic ? `<span class="av pic ${cls}" style="--h:${hue(uid || name)}"><img src="/api/chat/photo/${pic}" alt="" loading="lazy" decoding="async"></span>`
+    : `<span class="av ${cls}" style="--h:${hue(uid || name)}">${esc((name || '?').trim().charAt(0).toUpperCase())}</span>`;
+};
 const fmtTime = ts => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const fmtDay = ts => {
   const d = new Date(ts), t = new Date();
@@ -76,7 +83,7 @@ const isDM = id => typeof id === 'string' && id.startsWith('dm:');
 const dmOther = id => id.slice(3);
 const pairOf = other => [S.user.uid, other].sort().join('_');
 const P = (id, kind) => (isDM(id) ? `k5chat/dm/${pairOf(dmOther(id))}/${kind}` : `k5chat/${kind}/${id}`);
-const chan = id => S.channels[id] || (isDM(id) && S.members[dmOther(id)] ? { name: S.members[dmOther(id)].name, icon: '@', dm: true, other: dmOther(id) } : null);
+const chan = id => (canRead(S.channels[id]) ? S.channels[id] : null) || (isDM(id) && S.members[dmOther(id)] ? { name: S.members[dmOther(id)].name, icon: '@', dm: true, other: dmOther(id) } : null);
 const canRally = () => isMod() || ['R4', 'R5'].includes(rankOf(S.user?.uid));
 const dmUnread = () => Object.entries(S.dmIndex).filter(([o, d]) => d.from !== S.user.uid && (d.ts || 0) > (S.lastSeen[`dm:${o}`] || 0) && S.ch !== `dm:${o}`).length;
 const friendRequests = () => Object.values(S.friends).filter(v => v === 'got').length;
@@ -102,12 +109,18 @@ const PHOTO_TEXT = '📷 Photo';
 const myRole = () => S.roles[S.user?.uid] || '';
 const isMod = (uid = S.user?.uid) => ['mod', 'king'].includes(S.roles[uid]);
 const isKing = () => myRole() === 'king';
+// Officers: players the king marks as officers. They see private channels (Officers), but have no moderator powers.
+const isOfficer = (uid = S.user?.uid) => S.roles[uid] === 'officer';
+const inner = (uid = S.user?.uid) => isMod(uid) || isOfficer(uid);
+// The Council voice room: the king, moderators and R4/R5 players (not officers, unless they are R4/R5).
+const inCouncil = (uid = S.user?.uid) => isMod(uid) || ['R4', 'R5'].includes(rankOf(uid));
+const roleName = uid => ({ king: 'King', mod: 'Moderator', officer: 'Officer' })[S.roles[uid]] || 'Member';
 const mutedUntil = (uid = S.user?.uid) => { const u = S.mutes[uid]?.until || 0; return u > Date.now() ? u : 0; };
-const canRead = ch => ch && (!ch.private || isMod());
+const canRead = ch => ch && (!ch.private || inner());
 const allChannels = () => Object.entries(S.channels).filter(([, c]) => canRead(c)).sort((a, b) => (a[1].order ?? 9) - (b[1].order ?? 9));
 // Channels the player has not left (left ones can be joined again from the 🧭 circle).
 const sortedChannels = () => allChannels().filter(([id]) => !S.left[id] || S.ch === id);
-const badge = uid => (S.roles[uid] === 'king' ? '<span class="badge king" title="King">👑</span>' : S.roles[uid] === 'mod' ? '<span class="badge mod" title="Moderator">🛡️</span>' : '')
+const badge = uid => (S.roles[uid] === 'king' ? '<span class="badge king" title="King">👑</span>' : S.roles[uid] === 'mod' ? '<span class="badge mod" title="Moderator">🛡️</span>' : S.roles[uid] === 'officer' ? '<span class="badge officer" title="Officer">🎖️</span>' : '')
   + (S.ranks[uid] ? `<span class="rank r${S.ranks[uid].slice(1)}" title="Rank ${S.ranks[uid]}">${S.ranks[uid]}</span>` : '');
 const isOnline = uid => (S.online[uid]?.ts || 0) > Date.now() - 10 * 60 * 1000;
 // Status (Discord style): online / idle / do not disturb, plus an optional "what I'm doing" line. Resets at midnight.
@@ -309,7 +322,7 @@ function update() {
 function startApp() {
   const uid = S.user.uid;
   shell();
-  listen('k5chat/roles', 'roles', () => { seedChannels(); update(); });
+  listen('k5chat/roles', 'roles', () => { seedChannels(); watchLatest(); update(); });
   listen('k5chat/channels', 'channels', () => { seedChannels(); watchLatest(); update(); });
   listen('k5chat/members', 'members', () => {
     const m = S.members[uid];
@@ -382,6 +395,8 @@ async function seedChannels() {
     const order = Math.max(0, ...Object.values(S.channels).map(c => c.order || 0)) + 1;
     fb.set(ref('k5chat/channels/reports'), { ...DEFAULT_CHANNELS.reports, order }).catch(e => console.warn(e));
   }
+  // Officers can now see the Officers channel too: refresh its old description once.
+  if (isKing() && S.channels.officers?.desc === 'King and moderators only') fb.set(ref('k5chat/channels/officers/desc'), DEFAULT_CHANNELS.officers.desc).catch(e => console.warn(e));
   if (seeding || !isKing() || Object.keys(S.channels).length) return;
   seeding = true;
   try { await fb.update(ref('k5chat/channels'), DEFAULT_CHANNELS); } catch (e) { console.warn(e); }
@@ -445,7 +460,7 @@ function renderSide() {
       ${channelListHtml()}
       ${allChannels().some(([id]) => S.left[id]) ? '<button class="side-item ch link-like" data-browse><span class="ico">🧭</span><span class="nm">Rejoin a channel</span></button>' : ''}
       <div class="side-h">Voice rooms</div>
-      ${Object.entries(rooms()).filter(([, r]) => !r.mods || isMod()).map(([id, r]) => {
+      ${Object.entries(rooms()).filter(([, r]) => !r.mods || inCouncil()).map(([id, r]) => {
         const people = Object.values(S.voice[id] || {});
         return `<a class="side-item ${voice.call.room === id ? 'on' : ''}" href="#/voice"><span class="ico">${ROOM_ICONS[id] || '🔊'}</span><span>${esc(r.name)}</span>${people.length ? `<span class="count">${people.length}</span>` : ''}</a>`;
       }).join('')}
@@ -522,7 +537,7 @@ function channelForm() {
     <label><span>Icon (one emoji)</span><input name="icon" maxlength="8" value="💬"></label>
     <label><span>Description</span><input name="desc" maxlength="120"></label>
     <label class="check"><input type="checkbox" name="locked"> Only moderators can post (like Announcements)</label>
-    <label class="check"><input type="checkbox" name="private"> Private: only moderators can see it</label>
+    <label class="check"><input type="checkbox" name="private"> Private: only the king, moderators and officers can see it</label>
     <label class="check"><input type="checkbox" name="gallery"> Photo gallery (like Battle Reports)</label>
     <div class="row"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn">Create</button></div></form>`);
   $('form', s).onsubmit = async e => {
@@ -541,6 +556,8 @@ function channelForm() {
 // ---------- chat ----------
 function openChannel(id, focusId) {
   if (S.ch === id) { if (focusId) { S.wantScroll = focusId; renderMsgs(); } return; }
+  // Private channels (Officers) are not opened for players who cannot read them, even from a link.
+  if (S.channels[id] && !canRead(S.channels[id])) { location.replace('#/c'); return; }
   closeChannel();
   S.ch = id; S.msgs = []; S.reacts = {}; S.pins = {}; S.reply = null; S.loaded = false; S.typing = {}; S.typingSeen = {};
   if (S.channels[id]) localStorage.setItem('k5chat.lastCh', id);
@@ -604,7 +621,7 @@ function typingHtml() {
 }
 const channelOnline = id => {
   const ch = S.channels[id];
-  return Object.keys(S.members).filter(uid => isOnline(uid) && (!ch?.private || isMod(uid))).length;
+  return Object.keys(S.members).filter(uid => isOnline(uid) && (!ch?.private || inner(uid))).length;
 };
 
 // ---------- channel circles (swipe from the left on phones) ----------
@@ -814,7 +831,7 @@ function renderChatHead() {
 
 function onlineSheet(chId) {
   const ch = S.channels[chId];
-  const list = Object.entries(S.members).filter(([uid]) => isOnline(uid) && (!ch?.private || isMod(uid))).sort((a, b) => a[1].name.localeCompare(b[1].name));
+  const list = Object.entries(S.members).filter(([uid]) => isOnline(uid) && (!ch?.private || inner(uid))).sort((a, b) => a[1].name.localeCompare(b[1].name));
   sheet(`<h2>🟢 Online now · ${list.length}</h2><ul class="members">${list.map(([uid, m]) => `<li><div class="mrow">${avatar(m.name, uid)}<span class="mn"><b>${esc(m.name)} ${badge(uid)}</b></span></div></li>`).join('') || '<p class="fine">Nobody else is online right now.</p>'}</ul>
     <div class="row"><button class="btn ghost" data-close>Close</button></div>`);
 }
@@ -1322,6 +1339,35 @@ async function compressPhoto(file) {
   throw new Error('That photo is too big.');
 }
 
+// Profile picture: cut to a centered square, 256 x 256, and stored like a chat photo.
+async function squarePic(file) {
+  let src;
+  try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch {
+    src = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('That file is not a photo.')); i.src = URL.createObjectURL(file); });
+  }
+  const sw = src.width, sh = src.height, side = Math.min(sw, sh), size = Math.min(256, side);
+  if (!side) throw new Error('That file is not a photo.');
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, size, size);
+  g.drawImage(src, (sw - side) / 2, (sh - side) / 2, side, side, 0, 0, size, size);
+  let blob = await new Promise(r => c.toBlob(r, 'image/webp', 0.85));
+  if (!blob || blob.type !== 'image/webp') blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('That photo could not be read.');
+  return blob;
+}
+
+async function setProfilePic(file) {
+  if (!file.type.startsWith('image/')) { toast('Pick a photo.', true); return; }
+  toast('Uploading picture…');
+  try {
+    const { id } = await api('photo', await squarePic(file));
+    await fb.set(ref(`k5chat/members/${S.user.uid}/pic`), id);
+    toast('Profile picture saved.');
+    if (S.route.tab === 'me') meView(true);
+  } catch (e) { toast(e.message, true); }
+}
+
 async function photoSheet(file) {
   if (!canPost()) return;
   if (!file.type.startsWith('image/')) { toast('Only photos can be sent.', true); return; }
@@ -1655,7 +1701,7 @@ function eventForm(id) {
 
 // ---------- voice ----------
 function voiceView() {
-  const roomList = Object.entries(rooms()).filter(([, r]) => !r.mods || isMod());
+  const roomList = Object.entries(rooms()).filter(([, r]) => !r.mods || inCouncil());
   const cur = voice.call.room;
   const aidToUid = {};
   for (const [uid, p] of Object.entries(S.voice[cur] || {})) aidToUid[p.aid] = uid;
@@ -1672,7 +1718,7 @@ function voiceView() {
       <div class="rooms">${roomList.map(([id, r]) => {
         const people = Object.entries(S.voice[id] || {});
         return `<article class="room ${cur === id ? 'on' : ''}">
-          <div class="room-head"><span class="room-ico">${ROOM_ICONS[id] || '🔊'}</span><div><h3>${esc(r.name)}${r.mods ? ' 🔒' : ''}</h3><small>${people.length ? `${people.length} in the room` : 'Empty'} · 🎙️ ${esc(r.mods ? 'King and moderators' : accessText(S.roomAccess[id]))}${!r.mods && !allowedIn(S.roomAccess[id]) ? ' (you can listen)' : ''}</small></div>
+          <div class="room-head"><span class="room-ico">${ROOM_ICONS[id] || '🔊'}</span><div><h3>${esc(r.name)}${r.mods ? ' 🔒' : ''}</h3><small>${people.length ? `${people.length} in the room` : 'Empty'} · 🎙️ ${esc(r.mods ? 'King, moderators, R4 and R5' : accessText(S.roomAccess[id]))}${!r.mods && !allowedIn(S.roomAccess[id]) ? ' (you can listen)' : ''}</small></div>
           ${isKing() && !r.mods ? `<button class="gear sm" data-roomset="${id}" aria-label="Who can speak">⚙️</button>` : ''}
           ${cur === id ? '<span class="tag">You are here</span>' : `<button class="btn sm" data-join="${id}" ${!S.cfg.voice || voice.call.joining ? 'disabled' : ''}>${voice.call.joining ? 'Joining…' : 'Join'}</button>`}</div>
           ${people.length ? `<div class="room-people">${people.map(([uid, p]) => `<span>${avatar(p.name, uid, 'xs')} ${esc(p.name)}${p.muted ? ' 🔇' : ''}</span>`).join('')}</div>` : ''}
@@ -1692,8 +1738,8 @@ function voiceView() {
 function membersView() {
   const q = (S.memberQ || '').toLowerCase();
   const list = Object.entries(S.members).filter(([, m]) => !q || m.name.toLowerCase().includes(q));
-  const group = uid => S.roles[uid] === 'king' ? 'King' : S.roles[uid] === 'mod' ? 'Moderators' : S.ranks[uid] || 'Members';
-  const ORDER = ['King', 'Moderators', ...RANKS, 'Members'];
+  const group = uid => S.roles[uid] === 'king' ? 'King' : S.roles[uid] === 'mod' ? 'Moderators' : S.roles[uid] === 'officer' ? 'Officers' : S.ranks[uid] || 'Members';
+  const ORDER = ['King', 'Moderators', 'Officers', ...RANKS, 'Members'];
   list.sort((a, b) => ORDER.indexOf(group(a[0])) - ORDER.indexOf(group(b[0])) || Number(isOnline(b[0])) - Number(isOnline(a[0])) || a[1].name.localeCompare(b[1].name));
   const banned = Object.entries(S.bans);
   const hadFocus = document.activeElement?.id === 'mq';
@@ -1701,7 +1747,7 @@ function membersView() {
     <div class="scroll pad">
       <input id="mq" class="search" type="search" placeholder="Search players" value="${esc(S.memberQ || '')}">
       <ul class="members">${list.map(([uid, m], i) => `${i === 0 || group(list[i - 1][0]) !== group(uid) ? `<li class="grp">${esc(group(uid))} — ${list.filter(([u]) => group(u) === group(uid)).length}</li>` : ''}<li><button data-mem="${uid}">${avatar(m.name, uid)}${dot(uid)}
-        <span class="mn"><b><span class="${nameCls(uid)}">${esc(m.name)}</span> ${badge(uid)}</b><small>${stOf(uid)?.text ? statusLine(uid) : `${S.roles[uid] === 'king' ? 'King' : S.roles[uid] === 'mod' ? 'Moderator' : 'Member'} · ${langName(m.lang)}`}${mutedUntil(uid) ? ' · 🔇 muted' : ''}</small></span></button></li>`).join('')}</ul>
+        <span class="mn"><b><span class="${nameCls(uid)}">${esc(m.name)}</span> ${badge(uid)}</b><small>${stOf(uid)?.text ? statusLine(uid) : `${roleName(uid)} · ${langName(m.lang)}`}${mutedUntil(uid) ? ' · 🔇 muted' : ''}</small></span></button></li>`).join('')}</ul>
       ${isMod() && banned.length ? `<h3 class="sec">Banned</h3><ul class="members">${banned.map(([uid, b]) => `<li><button data-unban="${uid}">${avatar(b.name || '?', uid)}<span class="mn"><b>${esc(b.name || uid.slice(0, 6))}</b><small>Tap to unban</small></span></button></li>`).join('')}</ul>` : ''}
     </div>`;
   const mq = $('#mq');
@@ -1718,12 +1764,13 @@ function memberSheet(uid) {
   if (!m) return;
   const me = uid === S.user.uid, role = S.roles[uid];
   const canMod = isMod() && !me && role !== 'king' && (isKing() || role !== 'mod');
-  const s = sheet(`<div class="prof">${avatar(m.name, uid, 'lg')}<div><h2 class="${nameCls(uid)}">${esc(m.name)} ${badge(uid)}</h2><p>${role === 'king' ? 'King' : role === 'mod' ? 'Moderator' : 'Member'}${S.ranks[uid] ? ` · ${S.ranks[uid]}` : ''} · ${langName(m.lang)} · <span class="pres">${dot(uid)} ${presenceText(uid)}</span></p>${stOf(uid)?.text ? `<p class="st-big">${esc(stOf(uid).text)}</p>` : ''}</div></div>
+  const s = sheet(`<div class="prof">${avatar(m.name, uid, 'lg')}<div><h2 class="${nameCls(uid)}">${esc(m.name)} ${badge(uid)}</h2><p>${roleName(uid)}${S.ranks[uid] ? ` · ${S.ranks[uid]}` : ''} · ${langName(m.lang)} · <span class="pres">${dot(uid)} ${presenceText(uid)}</span></p>${stOf(uid)?.text ? `<p class="st-big">${esc(stOf(uid).text)}</p>` : ''}</div></div>
     <div class="acts">
       ${!me ? `<a class="act" href="#/c/dm:${uid}">💬 Send a message</a>
         ${friendState(uid) === 'yes' ? '<button class="act" data-f="drop">👥 Friends ✓ (tap to remove)</button>' : friendState(uid) === 'sent' ? '<button class="act" data-f="drop">⏳ Request sent (tap to cancel)</button>' : friendState(uid) === 'got' ? '<button class="act" data-f="acc">✅ Accept friend request</button>' : '<button class="act" data-f="add">➕ Add friend</button>'}` : ''}
       ${isKing() ? `<div class="rank-pick"><span>Rank</span>${RANKS.map(r => `<button class="chip ${S.ranks[uid] === r ? 'on' : ''}" data-rank="${r}">${r}</button>`).join('')}<button class="chip ${!S.ranks[uid] ? 'on' : ''}" data-rank="">None</button></div>` : ''}
       ${isKing() && !me ? (role === 'mod' ? '<button class="act" data-a="unmod">Remove moderator</button>' : '<button class="act" data-a="mod">🛡️ Make moderator</button>') : ''}
+      ${isKing() && !me && role !== 'mod' ? (role === 'officer' ? '<button class="act" data-a="unmod">Remove officer<small>Can no longer see the Officers channel</small></button>' : '<button class="act" data-a="officer">🎖️ Make officer<small>Can see and chat in the Officers channel</small></button>') : ''}
       ${canMod ? (mutedUntil(uid) ? '<button class="act" data-a="unmute">🔊 Unmute</button>' : '<button class="act" data-a="mute1">🔇 Mute for 1 hour</button><button class="act" data-a="mute24">🔇 Mute for 24 hours</button>') : ''}
       ${canMod ? '<button class="act danger" data-a="ban">⛔ Ban from the chat</button>' : ''}
       <button class="act" data-close>Close</button>
@@ -1742,6 +1789,7 @@ function memberSheet(uid) {
     const a = b.dataset.a;
     try {
       if (a === 'mod') await fb.set(ref(`k5chat/roles/${uid}`), 'mod');
+      if (a === 'officer') { await fb.set(ref(`k5chat/roles/${uid}`), 'officer'); toast(`${m.name} is now an officer.`); }
       if (a === 'unmod') await fb.remove(ref(`k5chat/roles/${uid}`));
       if (a === 'mute1') await muteUser(uid, 1);
       if (a === 'mute24') await muteUser(uid, 24);
@@ -1758,7 +1806,7 @@ function meView(full) {
   const pushOn = push.isOn();
   $('#view').innerHTML = `<header class="top" data-me><h1>Me</h1></header>
     <div class="scroll pad">
-      <section class="panel prof"><span class="av-wrap lg">${avatar(S.me.name, S.user.uid, 'lg')}${dot(S.user.uid)}</span><div><h2 class="${nameCls(S.user.uid)}">${esc(S.me.name)} ${badge(S.user.uid)}</h2><p>${esc(S.user.email || '')}</p></div></section>
+      <section class="panel prof">${S.cfg.photos ? `<button class="av-wrap lg av-edit" data-pic aria-label="Change profile picture">${avatar(S.me.name, S.user.uid, 'lg')}${dot(S.user.uid)}<span class="av-cam" aria-hidden="true">📷</span></button>` : `<span class="av-wrap lg">${avatar(S.me.name, S.user.uid, 'lg')}${dot(S.user.uid)}</span>`}<div><h2 class="${nameCls(S.user.uid)}">${esc(S.me.name)} ${badge(S.user.uid)}</h2><p>${esc(S.user.email || '')}</p>${S.cfg.photos ? `<div class="pic-acts"><button class="pic-link" data-pic>${S.me.pic ? 'Change picture' : 'Add a profile picture'}</button>${S.me.pic ? '<button class="pic-link dim" data-picdel>Remove</button>' : ''}</div><input type="file" accept="image/*" data-picfile hidden>` : ''}</div></section>
       <section class="panel"><button class="status-btn" data-status><span>${PRESENCE[stOf(S.user.uid)?.s || 'online'][0]}</span><span class="mn"><b>${stOf(S.user.uid)?.text ? esc(stOf(S.user.uid).text) : PRESENCE[stOf(S.user.uid)?.s || 'online'][1]}</b><small>Tap to set your status${stOf(S.user.uid) ? ' · resets at midnight' : ''}</small></span><span class="chev">›</span></button></section>
       <section class="panel form">
         <h3>Profile</h3>
@@ -1783,6 +1831,13 @@ function meView(full) {
     </div>`;
   const v = $('#view');
   $('[data-status]', v).onclick = statusSheet;
+  const picFile = $('[data-picfile]', v);
+  $$('[data-pic]', v).forEach(b => b.onclick = () => picFile?.click());
+  picFile?.addEventListener('change', () => { const f = picFile.files?.[0]; picFile.value = ''; if (f) setProfilePic(f); });
+  const picDel = $('[data-picdel]', v);
+  if (picDel) picDel.onclick = async () => {
+    try { await fb.set(ref(`k5chat/members/${S.user.uid}/pic`), null); toast('Picture removed.'); meView(true); } catch (e) { toast(e.message, true); }
+  };
   $('[data-save]', v).onclick = async () => {
     const name = $('[name=name]', v).value.trim().slice(0, 24);
     if (!name) { toast('Type a name.', true); return; }
