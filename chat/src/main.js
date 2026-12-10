@@ -4,12 +4,14 @@ import { fb, ready, ref, api, serverConfig, authError } from './fb.js';
 import { langName, guessLang, langOptions } from './langs.js';
 import * as voice from './voice.js';
 import * as push from './push.js';
+import { startA11y, announce, displayPanelHtml, wireDisplay } from './a11y.js';
 
 // ---------- helpers ----------
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const app = document.getElementById('app');
+startA11y();
 
 // iPhone: keep the app pinned to the screen. Safari can still pinch-zoom an installed app and slide
 // the whole page up under the camera when the keyboard opens or a swipe drags it, so:
@@ -551,13 +553,13 @@ function renderTabs() {
   const t = S.route.tab;
   const inVoice = Object.values(S.voice).reduce((n, r) => n + Object.keys(r || {}).length, 0);
   nav.innerHTML = [
-    ['c', '💬', 'Chat', anyUnread || dmUnread() || friendRequests() ? '<span class="dot"></span>' : ''],
-    ['events', '📅', 'Events', upcomingCount() ? `<span class="pill">${upcomingCount()}</span>` : ''],
-    ['voice', '🎙️', 'Voice', inVoice ? `<span class="pill green">${inVoice}</span>` : ''],
+    ['c', '💬', 'Chat', anyUnread || dmUnread() || friendRequests() ? '<span class="dot"></span>' : '', anyUnread || dmUnread() || friendRequests() ? ', new messages' : ''],
+    ['events', '📅', 'Events', upcomingCount() ? `<span class="pill">${upcomingCount()}</span>` : '', upcomingCount() ? `, ${upcomingCount()} coming up` : ''],
+    ['voice', '🎙️', 'Voice', inVoice ? `<span class="pill green">${inVoice}</span>` : '', inVoice ? `, ${inVoice} in a call` : ''],
     ['members', '👥', 'Members', ''],
     ...(canBank() ? [['bank', '🏦', 'Bank', '']] : []),
     ['me', '⚙️', 'Me', '']
-  ].map(([id, ico, label, extra]) => `<a href="#/${id}" class="${t === id || (id === 'c' && t === 'dm') ? 'on' : ''}" ${t === id ? 'aria-current="page"' : ''}><span class="ti">${ico}${extra}</span><span>${label}</span></a>`).join('');
+  ].map(([id, ico, label, extra, sr = '']) => `<a href="#/${id}" class="${t === id || (id === 'c' && t === 'dm') ? 'on' : ''}" ${t === id || (id === 'c' && t === 'dm') ? 'aria-current="page"' : ''}><span class="ti" aria-hidden="true">${ico}${extra}</span><span>${label}${sr ? `<span class="sr">${sr}</span>` : ''}</span></a>`).join('');
 }
 
 function renderCallbar() {
@@ -752,12 +754,12 @@ function wireSwipe(el) {
 function chatView(full) {
   const ch = chan(S.ch);
   if (!ch) {
-    if (Object.keys(S.channels).length) $('#view').innerHTML = `<header class="top"><a class="back" href="#/c">‹</a><h1>Channel not found</h1></header>`;
+    if (Object.keys(S.channels).length) $('#view').innerHTML = `<header class="top"><a class="back" href="#/c" aria-label="Back to channels">‹</a><h1>Channel not found</h1></header>`;
     return;
   }
   if (!full && $('#msgs')) { renderChatHead(); renderNote(); renderComposerState(); renderMsgs(); return; }
   $('#view').innerHTML = `<header class="top chat-top"></header><div class="note-slot"></div>
-    <div class="msgs scroll" id="msgs" aria-live="polite"></div>
+    <div class="msgs scroll" id="msgs" role="region" aria-label="Messages" tabindex="0"></div>
     <div class="composer-wrap"></div>`;
   renderChatHead(); renderNote(); renderComposer(); renderMsgs();
 }
@@ -1042,8 +1044,8 @@ function formatText(text) {
 
 function msgText(m) {
   const t = S.tr[`${S.me.lang}:${m.id}`];
-  if (typeof t === 'string' && t && !S.orig.has(m.id)) return { html: formatText(t), note: `🌐 Translated from ${langName(m.lang)} · <button class="link sm" data-orig="${m.id}">Show original</button>` };
-  if (typeof t === 'string' && t && S.orig.has(m.id)) return { html: formatText(m.text), note: `<button class="link sm" data-orig="${m.id}">Show translation</button>` };
+  if (typeof t === 'string' && t && !S.orig.has(m.id)) return { html: formatText(t), lang: S.me.lang, note: `🌐 Translated from ${langName(m.lang)} · <button class="link sm" data-orig="${m.id}">Show original</button>` };
+  if (typeof t === 'string' && t && S.orig.has(m.id)) return { html: formatText(m.text), lang: m.lang, note: `<button class="link sm" data-orig="${m.id}">Show translation</button>` };
   if (t === undefined && needsTr(m)) return { html: formatText(m.text), note: '<span class="tr-wait">🌐 Translating…</span>' };
   return { html: formatText(m.text), note: '' };
 }
@@ -1053,13 +1055,13 @@ function photoHtml(m) {
   const p = m.img;
   if (!p || !/^[A-Za-z0-9_-]{22}$/.test(p.id)) return '';
   const w = Math.min(280, Number(p.w) || 280), h = Math.round(w * (Number(p.h) || 1) / (Number(p.w) || 1));
-  return `<button class="photo-btn" data-photo="${p.id}" aria-label="Open photo"><img class="photo" src="/api/chat/photo/${p.id}" width="${w}" height="${h}" style="aspect-ratio:${Number(p.w)}/${Number(p.h)}" alt="Photo" loading="lazy" decoding="async"></button>`;
+  return `<button class="photo-btn" data-photo="${p.id}" aria-label="Open photo, sent by ${esc(S.members[m.uid]?.name || m.name || 'a player')}"><img class="photo" src="/api/chat/photo/${p.id}" width="${w}" height="${h}" style="aspect-ratio:${Number(p.w)}/${Number(p.h)}" alt="${esc(`Photo from ${S.members[m.uid]?.name || m.name || 'a player'}`)}" loading="lazy" decoding="async"></button>`;
 }
 function gifHtml(m) {
   const g = m.gif;
   if (!g || !GIF_OK.test(g.url)) return '';
   const w = Math.min(260, g.w), h = Math.round(w * g.h / g.w);
-  return `<img class="gif" src="${esc(g.url)}" width="${w}" height="${h}" style="aspect-ratio:${Number(g.w)}/${Number(g.h)}" alt="GIF" loading="lazy" decoding="async">`;
+  return `<img class="gif" src="${esc(g.url)}" width="${w}" height="${h}" style="aspect-ratio:${Number(g.w)}/${Number(g.h)}" alt="${esc(g.title ? `GIF: ${g.title}` : 'GIF')}" loading="lazy" decoding="async">`;
 }
 
 function renderMsgs() {
@@ -1078,7 +1080,7 @@ function renderMsgs() {
     const mentioned = m.mentions?.[S.user.uid] || m.everyone || (rankOf(S.user.uid) && m.ranks?.[rankOf(S.user.uid)]);
     const t = msgText(m);
     const reacts = Object.entries(S.reacts[m.id] || {}).filter(([k, v]) => REACTS[k] && v && Object.keys(v).length && !(m.rally && k === 'axe'));
-    const rxHtml = reacts.length ? `<div class="reacts">${reacts.map(([k, v]) => `<button class="rx ${v[S.user.uid] ? 'on' : ''}" data-rx="${k}" data-mid="${m.id}">${REACTS[k]} ${Object.keys(v).length}</button>`).join('')}</div>` : '';
+    const rxHtml = reacts.length ? `<div class="reacts">${reacts.map(([k, v]) => `<button class="rx ${v[S.user.uid] ? 'on' : ''}" data-rx="${k}" data-mid="${m.id}" aria-label="${k} reaction, ${Object.keys(v).length}${v[S.user.uid] ? ', including you' : ''}">${REACTS[k]} ${Object.keys(v).length}</button>`).join('')}</div>` : '';
     const actsHtml = `<span class="hover-acts">${canPost() ? `<button class="more" data-reply="${m.id}" aria-label="Reply" title="Reply">↩️</button>` : ''}<button class="more" data-more="${m.id}" aria-label="Message options" title="More">⋯</button></span>`;
     // Announcements: a big, serious card instead of a chat line.
     if (ann && !m.poll && !m.rally && !m.game) {
@@ -1086,7 +1088,7 @@ function renderMsgs() {
       html += `<div class="msg-row ann" data-id="${m.id}"><div class="ann-card">
         <div class="ann-label"><span>📢 ANNOUNCEMENT</span>${S.pins[m.id] ? '<span>📌 Pinned</span>' : ''}</div>
         ${m.reply ? quoteHtml(m.reply) : ''}
-        ${plain ? '' : `<div class="ann-text">${t.html}</div>${t.note ? `<div class="tr-note">${t.note}</div>` : ''}`}
+        ${plain ? '' : `<div class="ann-text"${t.lang ? ` lang="${esc(t.lang)}"` : ''}>${t.html}</div>${t.note ? `<div class="tr-note">${t.note}</div>` : ''}`}
         ${m.gif ? gifHtml(m) : ''}${m.img ? photoHtml(m) : ''}
         <div class="ann-foot">${avatar(m.name, m.uid, 'xs')}<b class="${nameCls(m.uid)}" style="--h:${hue(m.uid)}">${esc(S.members[m.uid]?.name || m.name)}</b>${badge(m.uid)}<time>${fmtDay(m.ts)} · ${fmtTime(m.ts)}</time></div>
         ${rxHtml}</div>${actsHtml}</div>`;
@@ -1094,12 +1096,12 @@ function renderMsgs() {
       continue;
     }
     html += `<div class="msg-row ${grouped ? 'grouped' : ''} ${mentioned ? 'mentioned' : ''} ${m.uid === S.user.uid ? 'mine' : ''}" data-id="${m.id}">
-      ${grouped ? `<span class="t-side">${fmtTime(m.ts)}</span>` : avatar(m.name, m.uid)}
+      ${grouped ? `<span class="t-side">${fmtTime(m.ts)}</span><span class="sr">${esc(S.members[m.uid]?.name || m.name)}, ${fmtTime(m.ts)}:</span>` : avatar(m.name, m.uid)}
       <div class="bubble">
         ${grouped ? '' : `<div class="who"><b class="${nameCls(m.uid)}" style="--h:${hue(m.uid)}">${esc(S.members[m.uid]?.name || m.name)}</b>${badge(m.uid)}<time>${fmtTime(m.ts)}</time>${S.pins[m.id] ? '<span class="pinned" title="Pinned">📌</span>' : ''}</div>`}
         ${m.reply ? quoteHtml(m.reply) : ''}
         ${m.gif ? gifHtml(m) : ''}${m.img ? photoHtml(m) : ''}${m.poll ? pollHtml(m) : ''}${m.rally ? rallyHtml(m) : ''}${m.game ? gameHtml(m) : ''}${m.help ? helpHtml(m) : ''}
-        ${(m.gif && m.text === GIF_TEXT) || (m.img && m.text === PHOTO_TEXT) || m.poll || m.rally || m.game || m.help ? '' : `<div class="text">${t.html}</div>${t.note ? `<div class="tr-note">${t.note}</div>` : ''}`}
+        ${(m.gif && m.text === GIF_TEXT) || (m.img && m.text === PHOTO_TEXT) || m.poll || m.rally || m.game || m.help ? '' : `<div class="text"${t.lang ? ` lang="${esc(t.lang)}"` : ''}>${t.html}</div>${t.note ? `<div class="tr-note">${t.note}</div>` : ''}`}
         ${rxHtml}
       </div>
       ${actsHtml}
@@ -1109,6 +1111,14 @@ function renderMsgs() {
   }
   if (!html) html = S.loaded ? `<div class="empty-chat">${isDM(S.ch) ? '👋' : esc(chan(S.ch)?.icon || '💬')}<p>${isDM(S.ch) ? `This is the start of your chat with ${esc(chan(S.ch)?.name || '')}.` : 'No messages yet. Say hello!'}</p></div>` : '<div class="empty-chat"><p>Loading…</p></div>';
   box.innerHTML = html;
+  // Screen readers: say new messages from other players out loud (the list itself is not a live region,
+  // because it is redrawn on every change).
+  const last = S.msgs[S.msgs.length - 1];
+  if (last && S.loaded && box.dataset.last && box.dataset.last !== last.id && last.uid !== S.user.uid && !document.hidden) {
+    const lt = msgText(last).html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    announce(`${S.members[last.uid]?.name || last.name}: ${last.poll ? 'poll' : last.rally ? 'rally' : lt || (last.img ? 'photo' : last.gif ? 'GIF' : 'message')}`);
+  }
+  if (S.loaded) box.dataset.last = last?.id || '';
   if (S.wantScroll && S.wantScroll !== 'bottom' && S.loaded) {
     const el = box.querySelector(`[data-id="${CSS.escape(S.wantScroll)}"]`);
     if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); }
@@ -2008,7 +2018,7 @@ function voiceView() {
       ${cur ? `<section class="incall">
         <h2><span class="live"></span> ${esc(rooms()[cur]?.name)}</h2>
         ${voice.call.reconnecting ? '<div class="note">📶 Reconnecting to the room…</div>' : ''}
-        <div class="people">${Object.entries(S.voice[cur] || {}).map(([uid, p]) => `<div class="person ${voice.call.speaking.has(p.aid) ? 'speaking' : ''}">${avatar(p.name, uid, 'lg')}<span>${esc(p.name)}</span>${p.muted ? '<i class="mic-off">🔇</i>' : ''}</div>`).join('')}</div>
+        <div class="people">${Object.entries(S.voice[cur] || {}).map(([uid, p]) => `<div class="person ${voice.call.speaking.has(p.aid) ? 'speaking' : ''}">${avatar(p.name, uid, 'lg')}<span>${esc(p.name)}<span class="sr">${p.muted ? ', muted' : voice.call.speaking.has(p.aid) ? ', speaking' : ''}</span></span>${p.muted ? '<i class="mic-off" aria-hidden="true">🔇</i>' : ''}${voice.call.speaking.has(p.aid) ? '<i class="spk" aria-hidden="true">🔊</i>' : ''}</div>`).join('')}</div>
         <div class="call-ctl">${voice.call.listener ? '' : `<button class="round ${voice.call.muted ? 'off' : ''}" data-mute aria-label="${voice.call.muted ? 'Unmute' : 'Mute'}">${voice.call.muted ? '🔇' : '🎙️'}</button>`}<button class="round leave" data-leave aria-label="Leave">📞</button></div>
         <p class="fine">${voice.call.listener ? '🎧 You are listening. The king chose who can speak in this room.' : voice.call.muted ? 'You are muted.' : 'Your microphone is on.'}</p>
         <p class="fine">${/iPad|iPhone|iPod/.test(navigator.userAgent) ? '📱 You can switch to the game. If your iPhone pauses the call there, it reconnects by itself when you come back here.' : '📱 You can switch to the game and keep talking. Leave the room here or from your notifications.'}</p>
@@ -2016,7 +2026,7 @@ function voiceView() {
       <div class="rooms">${roomList.map(([id, r]) => {
         const people = Object.entries(S.voice[id] || {});
         return `<article class="room ${cur === id ? 'on' : ''}">
-          <div class="room-head"><span class="room-ico">${ROOM_ICONS[id] || '🔊'}</span><div><h3>${esc(r.name)}${r.mods ? ' 🔒' : ''}</h3><small>${people.length ? `${people.length} in the room` : 'Empty'} · 🎙️ ${esc(r.mods ? 'King, moderators, R4 and R5' : accessText(S.roomAccess[id]))}${!r.mods && !allowedIn(S.roomAccess[id]) ? ' (you can listen)' : ''}</small></div>
+          <div class="room-head"><span class="room-ico">${ROOM_ICONS[id] || '🔊'}</span><div><h2>${esc(r.name)}${r.mods ? ' <span class="lock" title="Private">🔒</span>' : ''}</h2><small>${people.length ? `${people.length} in the room` : 'Empty'} · 🎙️ ${esc(r.mods ? 'King, moderators, R4 and R5' : accessText(S.roomAccess[id]))}${!r.mods && !allowedIn(S.roomAccess[id]) ? ' (you can listen)' : ''}</small></div>
           ${isKing() && !r.mods ? `<button class="gear sm" data-roomset="${id}" aria-label="Who can speak">⚙️</button>` : ''}
           ${cur === id ? '<span class="tag">You are here</span>' : `<button class="btn sm" data-join="${id}" ${!S.cfg.voice || voice.call.joining ? 'disabled' : ''}>${voice.call.joining ? 'Joining…' : 'Join'}</button>`}</div>
           ${people.length ? `<div class="room-people">${people.map(([uid, p]) => `<span>${avatar(p.name, uid, 'xs')} ${esc(p.name)}${p.muted ? ' 🔇' : ''}</span>`).join('')}</div>` : ''}
@@ -2150,6 +2160,7 @@ function meView(full) {
           <option value="all" ${S.me.notify !== 'off' ? 'selected' : ''}>Every message (mute single chats with ⚙️)</option>
           <option value="off" ${S.me.notify === 'off' ? 'selected' : ''}>Nothing</option></select></label>
       </section>
+      ${displayPanelHtml()}
       ${installHintHtml(true)}
       <section class="panel">
         <button class="btn ghost danger" data-out>Sign out</button>
@@ -2157,6 +2168,7 @@ function meView(full) {
     </div>`;
   const v = $('#view');
   $('[data-status]', v).onclick = statusSheet;
+  wireDisplay(v);
   $('[data-farmadd]', v).onclick = farmForm;
   $$('[data-farmdel]', v).forEach(b => b.onclick = async () => {
     if (!confirmInline(b, 'unlink')) return;
