@@ -2,14 +2,19 @@
 :root {
   --night: #120d0a; --wood-dark: #1c130d; --wood: #2e1f14; --wood-light: #3a2618; --edge: #5a3b22;
   --bronze: #8a6234; --gold: #f2c46b; --gold-light: #ffe2a0; --gold-deep: #c98a32;
+  --bronze-text: #b8884f; --field-edge: #8c6a48;
   --blood: #7a1e14; --ember: #ff9a4a; --bone: #f1e6d2; --muted: #bfae8e; --green: #5fbf6a; --red: #e0604f;
   --head: 'Cinzel', serif; --body: 'Alegreya Sans', 'Trebuchet MS', system-ui, sans-serif;
   --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
-  --tabs-h: 62px; --r: 14px;
+  --tabs-h: clamp(62px, 3.9rem, 92px); --ts: 1; --r: 14px;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--night); color: var(--bone); font: 16px/1.4 var(--body); -webkit-text-size-adjust: 100%; }
+/* Text size: 100% follows the phone's own text size (Android: <meta name="text-scale">, iPhone: measured in a11y.js),
+   times the Text size option in Me (up to 200%). Everything is in rem, so it all grows together. */
+html, body { margin: 0; height: 100%; background: var(--night); color: var(--bone); -webkit-text-size-adjust: 100%; }
+html { font-size: calc(100% * var(--ts)); line-height: 1.4; }
+body { font: 1rem/1.4 var(--body); }
 html { overflow: hidden; overscroll-behavior: none; }
 /* iPhone: pinned, so a swipe can never drag the page up under the camera or sideways. */
 html, body { position: fixed; inset: 0; width: 100%; }
@@ -24,13 +29,15 @@ a { color: var(--gold); }
 #app { height: 100%; overflow: hidden; }
 .hidden { display: none !important; }
 [hidden] { display: none !important; }
-:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+/* Read by screen readers, not shown. */
+.sr { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 
 /* ---------- buttons & forms ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 18px; border-radius: 999px; border: 1px solid var(--gold-deep);
   background: linear-gradient(180deg, var(--gold) 0%, var(--gold-deep) 100%); color: #2a1a0e; font-weight: 700; text-decoration: none; min-height: 44px; }
 .btn:disabled { opacity: .55; cursor: default; }
-.btn.ghost { background: transparent; color: var(--gold-light); border-color: var(--edge); }
+.btn.ghost { background: transparent; color: var(--gold-light); border-color: var(--field-edge); }
 .btn.danger, .act.danger { color: var(--red) !important; }
 .btn.ghost.danger { border-color: #6b2a20; }
 .btn.big { width: 100%; font-size: 1.05rem; }
@@ -43,8 +50,9 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: .92rem; colo
 label small, .fine { font-size: .8rem; color: var(--muted); margin: 0; }
 label.check { flex-direction: row; align-items: center; gap: 10px; color: var(--bone); }
 label.check input { width: 20px; height: 20px; accent-color: var(--gold-deep); }
-input:not([type=checkbox]), select, textarea { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--edge); background: #140d08; color: var(--bone); font-size: 16px; }
-input:focus, select:focus, textarea:focus { border-color: var(--gold-deep); outline: none; box-shadow: 0 0 0 3px rgba(242,196,107,.15); }
+input:not([type=checkbox]), select, textarea { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--field-edge); background: #140d08; color: var(--bone); font-size: max(16px, 1rem); }
+input::placeholder, textarea::placeholder { color: #a8987c; opacity: 1; }
+input:focus, select:focus, textarea:focus { border-color: var(--gold); outline: none; box-shadow: 0 0 0 3px rgba(242,196,107,.45); }
 .row { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
 .msg { margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(224,96,79,.12); border: 1px solid rgba(224,96,79,.4); color: #ffb3a7; font-size: .9rem; }
 .msg.ok { background: rgba(95,191,106,.12); border-color: rgba(95,191,106,.4); color: #b8f0bf; }
@@ -85,7 +93,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--gold-deep); outl
 
 .tabs { display: grid; grid-template-columns: repeat(5, 1fr); background: #150e09; border-top: 1px solid var(--edge); padding-bottom: var(--safe-b); z-index: 3; }
 .tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--muted); font-size: .72rem; font-weight: 700; letter-spacing: .02em; }
+.tabs a { position: relative; min-height: 44px; }
 .tabs a.on { color: var(--gold); }
+/* The open tab is marked by a bar too, not only by its color. */
+.tabs a.on::before { content: ''; position: absolute; top: 0; left: 25%; right: 25%; height: 3px; border-radius: 0 0 3px 3px; background: var(--gold); }
 .tabs .ti { font-size: 1.35rem; position: relative; line-height: 1.1; filter: grayscale(.6) opacity(.75); }
 .tabs a.on .ti { filter: none; }
 .tabs .dot { position: absolute; top: 0; right: -6px; }
@@ -105,7 +116,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--gold-deep); outl
 .side-brand small { color: var(--muted); font-size: .72rem; letter-spacing: .2em; }
 .side-logo { width: 38px; height: 38px; }
 .side-scroll { flex: 1; overflow-y: auto; padding: 8px 8px 16px; }
-.side-h { display: flex; align-items: center; justify-content: space-between; font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--bronze); padding: 14px 10px 6px; }
+.side-h { display: flex; align-items: center; justify-content: space-between; font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--bronze-text); padding: 14px 10px 6px; }
 .side-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; text-decoration: none; color: var(--muted); }
 .side-item:hover { background: rgba(255,255,255,.04); color: var(--bone); }
 .side-item.on { background: var(--wood-light); color: var(--gold-light); box-shadow: inset 0 0 0 1px var(--edge); }
@@ -178,7 +189,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--gold-deep); outl
 .more:hover { background: var(--wood-light); }
 .msg-row:hover .hover-acts, .hover-acts:focus-within { opacity: 1; }
 @media (hover: none) {
-  .hover-acts { display: none; }
+  /* Phones: hold or swipe a message instead. The buttons stay for VoiceOver and TalkBack, just not shown. */
+  .hover-acts:not(:focus-within) { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: 0; overflow: hidden; clip-path: inset(50%); border: 0; opacity: 1; }
+  .hover-acts:focus-within { opacity: 1; }
   .msg-row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 }
 .msg-row.held { background: rgba(242,196,107,.12); transition: background .2s; }
@@ -263,7 +276,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--gold-deep); outl
 .room.on { border-color: var(--green); }
 .room-head { display: flex; align-items: center; gap: 12px; }
 .room-head > div { flex: 1; }
-.room-head h3 { margin: 0; font-family: var(--head); color: var(--gold-light); font-size: 1.02rem; }
+.room-head h2, .room-head h3 { margin: 0; font-family: var(--head); color: var(--gold-light); font-size: 1.02rem; }
 .room-head small { color: var(--muted); }
 .room-ico { font-size: 1.6rem; width: 46px; height: 46px; display: grid; place-items: center; background: rgba(0,0,0,.3); border-radius: 12px; }
 .room-people { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; font-size: .85rem; color: var(--bone); }
@@ -383,7 +396,7 @@ img.photo { display: block; width: min(280px, 100%); height: auto; object-fit: c
 .acc { display: flex; flex-direction: column; gap: 12px; }
 .picks { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .picks label.check { padding: 6px 4px; }
-.members li.grp { font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--bronze); padding: 14px 4px 4px; }
+.members li.grp { font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--bronze-text); padding: 14px 4px 4px; }
 .mrow { display: flex; align-items: center; gap: 10px; padding: 6px 4px; }
 .link-like { width: 100%; background: none; border: 0; text-align: left; font: inherit; }
 
@@ -404,7 +417,7 @@ img.photo { display: block; width: min(280px, 100%); height: auto; object-fit: c
 .dm-t { color: var(--muted); font-size: .72rem; flex: none; }
 .round-sm { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--edge); background: rgba(255,255,255,.05); color: var(--bone); display: grid; place-items: center; text-decoration: none; font-weight: 800; }
 .round-sm.ok { color: var(--green); } .round-sm.no { color: var(--red); }
-h3.sec { font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--bronze); margin: 16px 4px 6px; }
+h3.sec { font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--bronze-text); margin: 16px 4px 6px; }
 .req-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
 .req-card { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--edge); border-radius: var(--r);
   background: linear-gradient(180deg, #2a1c12, #1a110b); box-shadow: 0 2px 10px rgba(0,0,0,.25); min-width: 0; }
@@ -559,3 +572,50 @@ h3.sec { font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: up
   .bank-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 8px 10px; }
   .bank-tabs button { padding: 7px 4px; font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* ---------- accessibility ---------- */
+/* Status dots differ by shape too, not only color: offline is a hollow ring, idle a moon, do not disturb a bar. */
+.on-dot:not(.on):not(.idle):not(.dnd) { background: #150e09 !important; box-shadow: inset 0 0 0 2px #9a8a76 !important; }
+.ch-head .on-dot:not(.idle):not(.dnd), .online-pill .on-dot, .pres .on-dot.on { background: var(--green) !important; box-shadow: none !important; }
+.on-dot.idle { box-shadow: inset -4px -2px 0 0 #150e09 !important; }
+.on-dot.dnd { position: relative; }
+.on-dot.dnd::after { content: ''; position: absolute; left: 22%; right: 22%; top: 50%; height: 2px; margin-top: -1px; border-radius: 2px; background: #fff; }
+.person .spk { position: absolute; top: 40px; left: 6px; font-style: normal; background: #1d140d; border-radius: 50%; font-size: .75rem; padding: 2px; }
+.ts-preview { margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,.25); border: 1px dashed var(--field-edge); color: var(--bone); }
+
+/* Bold text */
+.a11y-bold body { font-weight: 600; }
+.a11y-bold .text, .a11y-bold .ann-text, .a11y-bold small, .a11y-bold .fine, .a11y-bold p { font-weight: 600; }
+/* Higher contrast: brighter gray text, clearer edges, no see-through text. */
+.a11y-contrast { --muted: #e3d6be; --edge: #9a7650; --field-edge: #c9a06a; --bronze-text: #e0b37a; --bone: #fffaf0; }
+.a11y-contrast .tr-note, .a11y-contrast .st-text, .a11y-contrast .quote .q-t, .a11y-contrast .ev.past, .a11y-contrast .bnote.done { opacity: 1; }
+.a11y-contrast .tabs .ti { filter: none; }
+@media (prefers-contrast: more) {
+  :root { --muted: #e3d6be; --edge: #9a7650; --field-edge: #c9a06a; --bronze-text: #e0b37a; }
+  .tabs .ti { filter: none; }
+}
+/* Reduce motion: from Me, or from the phone's own setting (above). */
+.a11y-motion *, .a11y-motion *::before, .a11y-motion *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+@media (forced-colors: active) { .on-dot, .dot, .pill { forced-color-adjust: none; } .btn, .chip, .rx { border: 1px solid ButtonText; } }
+
+/* Large text: things that sat side by side wrap instead of being cut off. */
+.big-text .who-grid { grid-template-columns: 1fr; }
+.big-text .rsvp { grid-template-columns: 1fr; }
+.big-text .tabs a > span:not(.ti) { font-size: min(.72rem, 13px); letter-spacing: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 1px; }
+.big-text .tabs .ti { font-size: min(1.35rem, 30px); }
+.big-text .room-head { flex-wrap: wrap; }
+.big-text .room-head > div { flex: 1 1 60%; }
+.big-text .bank-bar { flex-wrap: wrap; }
+.big-text .bank-bar .search { flex: 1 1 100%; }
+.big-text .composer .gif-btn, .big-text .send { width: min(3rem, 54px); height: min(3rem, 54px); min-width: min(3rem, 54px); }
+.big-text .ch-head small .desc { display: none; }
+.big-text .req-acts { grid-template-columns: 1fr; }
+.big-text .bank-tabs { grid-template-columns: 1fr !important; }
+.big-text .bank-tabs button { white-space: normal !important; }
+.big-text .msg-row .t-side { width: 0; }
+.big-text .av:not(.lg):not(.xs) { width: 2.2rem; height: 2.2rem; }
+.big-text .head-circ { display: none; }
+.big-text .rail-btn, .big-text .gear, .big-text .mini { font-size: min(1.1rem, 22px); }
+.big-text .top { flex-wrap: wrap; }
+/* Count badges: white text needs a darker red to be readable. */
+.pill-in, .rail-badge { background: #b3362a; }
