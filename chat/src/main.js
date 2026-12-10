@@ -1530,6 +1530,13 @@ function homeView() {
   const t = S.homeTab, me = S.user.uid;
   const people = (filter) => Object.entries(S.members).filter(([uid]) => uid !== me && filter(uid));
   const row = (uid, m, right, sub) => `<li><div class="mrow"><a class="mrow-main" href="#/c/dm:${uid}"><span class="av-wrap">${avatar(m.name, uid)}${dot(uid)}</span><span class="mn"><b>${esc(m.name)} ${badge(uid)}</b><small>${sub}</small></span></a>${right}</div></li>`;
+  // Friend requests (received and sent) are shown as cards: player on top, status pill, buttons along the bottom.
+  const reqCard = (uid, m, kind) => `<li class="req-card ${kind}"><a class="req-who" href="#/c/dm:${uid}"><span class="av-wrap">${avatar(m.name, uid)}${dot(uid)}</span>
+      <span class="mn"><b>${esc(m.name)} ${badge(uid)}</b><small>${isOnline(uid) ? 'Online' : 'Offline'}</small></span>
+      <span class="req-pill">${kind === 'got' ? '📨 Wants to be friends' : '⏳ Waiting'}</span></a>
+    <div class="req-acts">${kind === 'got'
+      ? `<button class="btn sm" data-acc="${uid}">✓ Accept</button><button class="btn sm ghost danger" data-drop="${uid}">✕ Decline</button>`
+      : `<a class="btn sm ghost" href="#/c/dm:${uid}">💬 Message</a><button class="btn sm ghost danger" data-drop="${uid}">✕ Cancel request</button>`}</div></li>`;
   let body = '';
   if (t === 'msgs') {
     const list = Object.entries(S.dmIndex).filter(([o]) => S.members[o]).sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0));
@@ -1540,10 +1547,10 @@ function homeView() {
   } else if (t === 'friends') {
     const got = people(u => friendState(u) === 'got'), sent = people(u => friendState(u) === 'sent');
     const yes = people(u => friendState(u) === 'yes').sort((a, b) => Number(isOnline(b[0])) - Number(isOnline(a[0])) || a[1].name.localeCompare(b[1].name));
-    body = `${got.length ? `<h3 class="sec">Friend requests — ${got.length}</h3><ul class="members">${got.map(([uid, m]) => row(uid, m, `<button class="round-sm ok" data-acc="${uid}" aria-label="Accept">✓</button><button class="round-sm no" data-drop="${uid}" aria-label="Decline">✕</button>`, 'Wants to be your friend')).join('')}</ul>` : ''}
+    body = `${got.length ? `<h3 class="sec">Friend requests — ${got.length}</h3><ul class="req-list">${got.map(([uid, m]) => reqCard(uid, m, 'got')).join('')}</ul>` : ''}
       <h3 class="sec">Friends — ${yes.length}${yes.length ? ` · ${yes.filter(([u]) => isOnline(u)).length} online` : ''}</h3>
       ${yes.length ? `<ul class="members">${yes.map(([uid, m]) => row(uid, m, `<a class="round-sm" href="#/c/dm:${uid}" aria-label="Message">💬</a>`, isOnline(uid) ? 'Online' : 'Offline')).join('')}</ul>` : '<p class="fine left">No friends yet. Add some from the "Add friend" tab.</p>'}
-      ${sent.length ? `<h3 class="sec">Sent requests — ${sent.length}</h3><ul class="members">${sent.map(([uid, m]) => row(uid, m, `<button class="link sm" data-drop="${uid}">Cancel</button>`, 'Waiting for an answer')).join('')}</ul>` : ''}`;
+      ${sent.length ? `<h3 class="sec">Sent requests — ${sent.length}</h3><ul class="req-list">${sent.map(([uid, m]) => reqCard(uid, m, 'sent')).join('')}</ul>` : ''}`;
   } else {
     const q = (S.friendQ || '').toLowerCase();
     const list = people(u => !friendState(u) || friendState(u) === 'got').filter(([, m]) => !q || m.name.toLowerCase().includes(q)).sort((a, b) => a[1].name.localeCompare(b[1].name));
