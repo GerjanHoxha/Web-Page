@@ -77,14 +77,14 @@ const S = {
   route: { tab: 'c' }, ch: null, msgs: [], reacts: {}, pins: {}, tr: {}, orig: new Set(),
   reply: null, mentionPick: {}, unsubs: [], chUnsubs: [], wantScroll: null, autoTr: localStorage.getItem('k5chat.autoTr') !== 'off',
   typing: {}, typingSeen: {}, ranks: {}, roomAccess: {}, chmute: {}, left: {}, votes: {}, friends: {}, dmIndex: {}, homeTab: 'msgs', welcome: {}, status: {}, help: {}, gview: true,
-  bank: {}, bankTab: 'res', bankMonth: '', bankQ: ''
+  bank: {}, bankTab: 'res', bankMonth: '', bankQ: '', kicks: {}
 };
 // Direct messages live under k5chat/dm/<uidA_uidB>; in the app a DM is the "channel" dm:<other uid>.
 const isDM = id => typeof id === 'string' && id.startsWith('dm:');
 const dmOther = id => id.slice(3);
 const pairOf = other => [S.user.uid, other].sort().join('_');
 const P = (id, kind) => (isDM(id) ? `k5chat/dm/${pairOf(dmOther(id))}/${kind}` : `k5chat/${kind}/${id}`);
-const chan = id => (canRead(S.channels[id]) ? S.channels[id] : null) || (isDM(id) && S.members[dmOther(id)] ? { name: S.members[dmOther(id)].name, icon: '@', dm: true, other: dmOther(id) } : null);
+const chan = id => (readable(id) ? S.channels[id] : null) || (isDM(id) && S.members[dmOther(id)] ? { name: S.members[dmOther(id)].name, icon: '@', dm: true, other: dmOther(id) } : null);
 const canRally = () => isMod() || ['R4', 'R5'].includes(rankOf(S.user?.uid));
 const dmUnread = () => Object.entries(S.dmIndex).filter(([o, d]) => d.from !== S.user.uid && (d.ts || 0) > (S.lastSeen[`dm:${o}`] || 0) && S.ch !== `dm:${o}`).length;
 const friendRequests = () => Object.values(S.friends).filter(v => v === 'got').length;
@@ -118,7 +118,19 @@ const inCouncil = (uid = S.user?.uid) => isMod(uid) || ['R4', 'R5'].includes(ran
 const roleName = uid => ({ king: 'King', mod: 'Moderator', officer: 'Officer' })[S.roles[uid]] || 'Member';
 const mutedUntil = (uid = S.user?.uid) => { const u = S.mutes[uid]?.until || 0; return u > Date.now() ? u : 0; };
 const canRead = ch => ch && (!ch.private || inner());
-const allChannels = () => Object.entries(S.channels).filter(([, c]) => canRead(c)).sort((a, b) => (a[1].order ?? 9) - (b[1].order ?? 9));
+// Removed from a channel by the king or an R4/R5: the player no longer sees it or posts in it, until they are added back.
+const kickedFrom = (id, uid = S.user?.uid) => Boolean(S.kicks?.[id]?.[uid]);
+const readable = id => canRead(S.channels[id]) && !kickedFrom(id);
+// Who can remove players from channels: the king, R4 and R5. Nobody removes themselves or the king;
+// only the king removes moderators and R5 players, and an R4 cannot remove another R4.
+const canKickAny = () => isKing() || ['R4', 'R5'].includes(rankOf(S.user?.uid));
+const canKick = uid => {
+  const me = S.user?.uid;
+  if (!canKickAny() || !uid || uid === me || S.roles[uid] === 'king') return false;
+  if (isKing()) return true;
+  return S.roles[uid] !== 'mod' && rankOf(uid) !== 'R5' && (rankOf(me) === 'R5' || rankOf(uid) !== 'R4');
+};
+const allChannels = () => Object.entries(S.channels).filter(([id]) => readable(id)).sort((a, b) => (a[1].order ?? 9) - (b[1].order ?? 9));
 // Channels the player has not left (left ones can be joined again from the 🧭 circle).
 const sortedChannels = () => allChannels().filter(([id]) => !S.left[id] || S.ch === id);
 const badge = uid => (S.roles[uid] === 'king' ? '<span class="badge king" title="King">👑</span>' : S.roles[uid] === 'mod' ? '<span class="badge mod" title="Moderator">🛡️</span>' : S.roles[uid] === 'officer' ? '<span class="badge officer" title="Officer">🎖️</span>' : '')
@@ -338,6 +350,11 @@ function startApp() {
   listen('k5chat/ranks', 'ranks', () => { S.ranksIn = true; syncBank(); update(); });
   S.unsubs.push(() => { bankOff?.(); bankOff = null; S.bank = {}; S.ranksIn = S.rolesIn = false; });
   listen('k5chat/roomAccess', 'roomAccess', update);
+  listen('k5chat/kicks', 'kicks', () => {
+    // Removed from the channel that is open right now: leave it. Added back: start watching it again.
+    if (S.ch && !isDM(S.ch) && kickedFrom(S.ch)) { toast(`You were removed from ${S.channels[S.ch]?.name || 'this channel'}.`, true); location.replace('#/c'); }
+    watchLatest(); update();
+  });
   listen(`k5chat/chmute/${uid}`, 'chmute', update);
   listen(`k5chat/left/${uid}`, 'left', update);
   listen(`k5chat/friends/${uid}`, 'friends', update);
@@ -407,11 +424,11 @@ async function seedChannels() {
 const latestWatch = {};
 function watchLatest() {
   for (const [id, ch] of Object.entries(S.channels)) {
-    if (latestWatch[id] || !canRead(ch)) continue;
+    if (latestWatch[id] || !readable(id)) continue;
     latestWatch[id] = fb.onValue(fb.query(ref(`k5chat/msgs/${id}`), fb.orderByChild('ts'), fb.limitToLast(1)), snap => {
       snap.forEach(c => { S.latest[id] = c.val().ts; });
       update();
-    }, () => {});
+    }, () => { delete latestWatch[id]; });
     S.unsubs.push(() => { latestWatch[id]?.(); delete latestWatch[id]; });
   }
 }
@@ -566,7 +583,7 @@ function channelForm() {
 function openChannel(id, focusId) {
   if (S.ch === id) { if (focusId) { S.wantScroll = focusId; renderMsgs(); } return; }
   // Private channels (Officers) are not opened for players who cannot read them, even from a link.
-  if (S.channels[id] && !canRead(S.channels[id])) { location.replace('#/c'); return; }
+  if (S.channels[id] && !readable(id)) { if (kickedFrom(id)) toast(`You were removed from ${S.channels[id].name}.`, true); location.replace('#/c'); return; }
   closeChannel();
   S.ch = id; S.msgs = []; S.reacts = {}; S.pins = {}; S.reply = null; S.loaded = false; S.typing = {}; S.typingSeen = {};
   if (S.channels[id]) localStorage.setItem('k5chat.lastCh', id);
@@ -587,7 +604,7 @@ function openChannel(id, focusId) {
     }
     if (list.length) { S.latest[id] = Math.max(S.latest[id] || 0, list[list.length - 1].ts); markSeen(id); }
     renderMsgs(); renderSide(); renderTabs();
-  }, err => { S.loaded = true; toast(err.message, true); });
+  }, err => { S.loaded = true; if (!kickedFrom(id)) toast(err.message, true); });
   const offPins = isDM(id) ? () => {} : fb.onValue(ref(`k5chat/pins/${id}`), s => { S.pins = s.val() || {}; renderChatHead(); renderMsgs(); }, () => {});
   const offHelp = isDM(id) ? () => {} : fb.onValue(ref(`k5chat/help/${id}`), s => { S.help = s.val() || {}; renderMsgs(); }, () => {});
   // Who is typing: remember when each person's typing mark last changed on this device, so clocks don't matter.
@@ -630,7 +647,7 @@ function typingHtml() {
 }
 const channelOnline = id => {
   const ch = S.channels[id];
-  return Object.keys(S.members).filter(uid => isOnline(uid) && (!ch?.private || inner(uid))).length;
+  return Object.keys(S.members).filter(uid => isOnline(uid) && (!ch?.private || inner(uid)) && !kickedFrom(id, uid)).length;
 };
 
 // ---------- channel circles (swipe from the left on phones) ----------
@@ -840,7 +857,7 @@ function renderChatHead() {
 
 function onlineSheet(chId) {
   const ch = S.channels[chId];
-  const list = Object.entries(S.members).filter(([uid]) => isOnline(uid) && (!ch?.private || inner(uid))).sort((a, b) => a[1].name.localeCompare(b[1].name));
+  const list = Object.entries(S.members).filter(([uid]) => isOnline(uid) && (!ch?.private || inner(uid)) && !kickedFrom(chId, uid)).sort((a, b) => a[1].name.localeCompare(b[1].name));
   sheet(`<h2>🟢 Online now · ${list.length}</h2><ul class="members">${list.map(([uid, m]) => `<li><div class="mrow">${avatar(m.name, uid)}<span class="mn"><b>${esc(m.name)} ${badge(uid)}</b></span></div></li>`).join('') || '<p class="fine">Nobody else is online right now.</p>'}</ul>
     <div class="row"><button class="btn ghost" data-close>Close</button></div>`);
 }
@@ -853,6 +870,7 @@ function channelSettings(id) {
   const s = sheet(`<h2>${esc(ch.icon || '#')} ${esc(ch.name)}</h2><div class="acts">
       <button class="act" data-a="mute">${muted ? '🔔 Unmute chat' : '🔕 Mute chat'}<small>${muted ? 'Get notifications from this chat again.' : 'No notifications from this chat, unless someone mentions you.'}</small></button>
       ${id !== 'announce' ? '<button class="act" data-a="leave">🚪 Leave chat<small>Hide it from your list. You can come back any time from 🧭.</small></button>' : ''}
+      ${canKickAny() ? `<button class="act" data-a="kick">🚫 Remove players<small>${removedCount(id) ? `${removedCount(id)} removed · tap to add someone back` : 'Take a player out of this channel'}</small></button>` : ''}
       ${isKing() ? `<button class="act" data-a="who">👥 Who can chat here<small>${esc(accessText(ch))}</small></button>` : ''}
       ${isKing() ? `<button class="act" data-a="gal">🖼️ Photo gallery: ${ch.gallery ? 'on' : 'off'}<small>${ch.gallery ? 'Show this channel as normal chat' : 'Show all photos here as a gallery, like Battle Reports'}</small></button>` : ''}
       ${isKing() ? `<button class="act" data-a="note">📌 Pinned note<small>${ch.note ? 'Edit the rules or info at the top of this channel' : 'Add rules or info at the top of this channel'}</small></button>` : ''}
@@ -868,6 +886,7 @@ function channelSettings(id) {
         location.hash = next ? `#/c/${next}` : '#/c';
       }
       if (a === 'note') noteForm(id);
+      if (a === 'kick') kickSheet(id);
       if (a === 'gal') { await fb.set(ref(`k5chat/channels/${id}/gallery`), ch.gallery ? null : true); closeSheet(); }
       if (a === 'who') accessEditor(`Who can chat in ${ch.name}?`, ch, async acc => {
         await fb.update(ref(`k5chat/channels/${id}`), { who: acc.who, ranks: acc.ranks, allow: acc.allow });
@@ -875,10 +894,53 @@ function channelSettings(id) {
       if (a === 'del') {
         if (!confirmInline(b, 'delete the channel and all its messages')) return;
         await fb.update(ref('k5chat'), { [`channels/${id}`]: null, [`msgs/${id}`]: null, [`pins/${id}`]: null, [`reacts/${id}`]: null });
+        fb.remove(ref(`k5chat/kicks/${id}`)).catch(() => {});
         closeSheet(); location.hash = '#/c';
       }
     } catch (e) { toast(e.message, true); }
   });
+}
+
+const removedCount = id => Object.keys(S.kicks?.[id] || {}).filter(uid => S.members[uid]).length;
+async function kickUser(id, uid) {
+  const m = S.members[uid], ch = S.channels[id];
+  if (!m || !ch) return;
+  await fb.set(ref(`k5chat/kicks/${id}/${uid}`), { by: S.user.uid, byName: S.me.name, name: String(m.name).slice(0, 24), ts: fb.serverTimestamp() });
+  toast(`${m.name} was removed from ${ch.name}.`);
+}
+async function unkickUser(id, uid) {
+  await fb.remove(ref(`k5chat/kicks/${id}/${uid}`));
+  toast(`${S.members[uid]?.name || 'The player'} can see ${S.channels[id]?.name || 'the channel'} again.`);
+}
+
+// Remove players from one channel (king, R4, R5), and add them back.
+function kickSheet(id) {
+  const ch = S.channels[id];
+  if (!ch) return;
+  const st = { q: '' };
+  const s = sheet(`<h2>🚫 Remove players from ${esc(ch.icon || '#')} ${esc(ch.name)}</h2><div class="kick"></div>`);
+  const draw = () => {
+    const kicked = Object.entries(S.kicks?.[id] || {}).filter(([uid]) => S.members[uid]);
+    const people = Object.entries(S.members).filter(([uid, m]) => canKick(uid) && !kickedFrom(id, uid) && (!ch.private || inner(uid)) && (!st.q || m.name.toLowerCase().includes(st.q)))
+      .sort((a, b) => a[1].name.localeCompare(b[1].name));
+    const row = (uid, m, sub, btn) => `<li><div class="mrow"><span class="av-wrap">${avatar(m.name, uid)}</span><span class="mn"><b><span class="${nameCls(uid)}">${esc(m.name)}</span> ${badge(uid)}</b><small>${sub}</small></span>${btn}</div></li>`;
+    $('.kick', s).innerHTML = `<p class="fine left">A removed player can no longer see this channel or write in it, until they are added back.</p>
+      ${kicked.length ? `<h3 class="sec">Removed · ${kicked.length}</h3><ul class="members">${kicked.map(([uid, k]) => row(uid, S.members[uid], `Removed by ${esc(k.byName || '?')}`, canKick(uid) ? `<button class="btn sm" data-back="${uid}">Add back</button>` : '')).join('')}</ul>` : ''}
+      <h3 class="sec">Players in this channel</h3>
+      <input class="search" type="search" placeholder="Search players" value="${esc(st.q)}" data-q>
+      <ul class="members">${people.map(([uid, m]) => row(uid, m, roleName(uid) + (S.ranks[uid] ? ` · ${S.ranks[uid]}` : ''), `<button class="btn sm ghost danger" data-out="${uid}">Remove</button>`)).join('') || '<p class="fine">No players you can remove here.</p>'}</ul>
+      <div class="row"><button class="btn ghost" data-close>Done</button></div>`;
+    const q = $('[data-q]', s);
+    q.oninput = () => { st.q = q.value.toLowerCase(); const pos = q.value.length; draw(); const n = $('[data-q]', s); n.focus(); n.setSelectionRange(pos, pos); };
+    $$('[data-out]', s).forEach(b => b.onclick = async () => {
+      if (!confirmInline(b, 'remove')) return;
+      try { await kickUser(id, b.dataset.out); draw(); } catch (e) { toast(e.message, true); }
+    });
+    $$('[data-back]', s).forEach(b => b.onclick = async () => {
+      try { await unkickUser(id, b.dataset.back); draw(); } catch (e) { toast(e.message, true); }
+    });
+  };
+  draw();
 }
 
 // Pick "everyone" or "only these ranks / players". Used for channels and voice rooms.
@@ -1180,6 +1242,7 @@ function msgMenu(id) {
       <button class="act" data-a="copy">📋 Copy text</button>
       ${mod && !isDM(S.ch) ? `<button class="act" data-a="pin">${S.pins[id] ? '📌 Unpin' : '📌 Pin'}</button>` : ''}
       ${mine || (mod && !isDM(S.ch)) ? `<button class="act danger" data-a="del">🗑️ Delete message${!mine ? `<small>Delete ${esc(m.name)}'s message for everyone</small>` : ''}</button>` : ''}
+      ${!isDM(S.ch) && canKick(m.uid) && !kickedFrom(S.ch, m.uid) ? `<button class="act danger" data-a="kick">🚫 Remove ${esc(m.name)} from this channel<small>They will no longer see it or write in it</small></button>` : ''}
       ${canModerate && !isDM(S.ch) ? `<button class="act" data-a="mute1">🔇 Mute ${esc(m.name)} for 1 hour</button><button class="act" data-a="mute24">🔇 Mute for 24 hours</button><button class="act danger" data-a="ban">⛔ Ban ${esc(m.name)}</button>` : ''}
     </div>`);
   $$('[data-rx]', s).forEach(b => b.onclick = () => { toggleReact(id, b.dataset.rx); closeSheet(); });
@@ -1198,6 +1261,7 @@ function msgMenu(id) {
         else await fb.update(ref('k5chat'), { [`msgs/${S.ch}/${id}`]: null, ...(S.pins[id] && mod ? { [`pins/${S.ch}/${id}`]: null } : {}) });
         closeSheet(); return;
       }
+      if (a === 'kick') { if (!confirmInline(b, `remove ${m.name}`)) return; await kickUser(S.ch, m.uid); closeSheet(); return; }
       if (a === 'mute1' || a === 'mute24') { await muteUser(m.uid, a === 'mute1' ? 1 : 24); closeSheet(); return; }
       if (a === 'ban') { if (!confirmInline(b, `ban ${m.name}`)) return; await banUser(m.uid, m.name); closeSheet(); }
     } catch (e) { toast(e.message, true); }
