@@ -504,3 +504,35 @@ h3.sec { font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: up
 .pic-acts { display: flex; gap: 14px; margin-top: 6px; }
 .pic-link { background: none; border: 0; padding: 0; color: var(--gold-light); font: inherit; font-size: .88rem; text-decoration: underline; cursor: pointer; }
 .pic-link.dim { color: var(--muted); }
+
+/* ---------- tribe bank (R4, R5 and the king) ---------- */
+.tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.bank-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+.bank-bar .search { margin: 0; flex: 1; min-width: 0; }
+.bank-bar .btn { flex: none; }
+.bank-sum { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: linear-gradient(90deg, rgba(201,138,50,.22), rgba(201,138,50,.06)); border: 1px solid var(--edge); border-radius: var(--r); padding: 10px 14px; margin-bottom: 12px; color: var(--gold-light); }
+.bank-sum b { font: 800 1.15rem var(--head); color: #fff2d6; font-variant-numeric: tabular-nums; }
+.bank-sum.two span { flex: 1; text-align: center; }
+.bnote { background: linear-gradient(180deg, #2a1c12, #1d140d); border: 1px solid var(--edge); border-left: 4px solid var(--gold-deep); border-radius: var(--r); padding: 12px 14px; margin-bottom: 10px; }
+.bnote.done { border-left-color: var(--green); opacity: .8; }
+.bnote-line { margin: 0; color: var(--bone); line-height: 1.45; }
+.bnote-line.preview { background: rgba(0,0,0,.25); border: 1px dashed var(--edge); border-radius: 12px; padding: 10px 12px; }
+.bnote-to { color: #fff2d6; font-weight: 800; }
+.bnote-amt { margin: 6px 0 0; font-weight: 800; color: #9fd6ff; }
+.bnote-what { margin: 6px 0 0; white-space: pre-wrap; color: var(--bone); font-size: .94rem; }
+.bnote-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; }
+.bnote-foot time { color: var(--muted); font-size: .78rem; flex: 1; }
+.bnote-back, .bpaid { flex: none; border: 1px solid var(--edge); background: rgba(0,0,0,.25); color: var(--muted); border-radius: 999px; padding: 5px 12px; font-weight: 700; font-size: .85rem; }
+.bnote-back.on, .bpaid.on { border-color: var(--green); color: var(--green); background: rgba(95,191,106,.12); }
+.bpaid:not(.on) { color: var(--gold-light); border-color: var(--gold-deep); }
+.bank .mrow .mn { flex: 1; }
+.bank-month { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 10px; }
+.bank-month b { font-family: var(--head); color: var(--gold); min-width: 10ch; text-align: center; }
+.bank-month .mini:disabled { opacity: .3; }
+.members .bpaid { display: inline-block; width: auto; flex: none; padding: 6px 12px; border: 1px solid var(--edge); border-radius: 999px; }
+.members .bpaid:not(.on) { border-color: var(--gold-deep); }
+.members .bpaid.on { border-color: var(--green); }
+@media (max-width: 520px) {
+  .bank-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 8px 10px; }
+  .bank-tabs button { padding: 7px 4px; font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
