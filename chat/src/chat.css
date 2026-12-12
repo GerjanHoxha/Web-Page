@@ -39,6 +39,7 @@ a { color: var(--gold); }
 .btn:disabled { opacity: .55; cursor: default; }
 .btn.ghost { background: transparent; color: var(--gold-light); border-color: var(--field-edge); }
 .btn.danger, .act.danger { color: var(--red) !important; }
+.act.crown { color: var(--gold-light); }
 .btn.ghost.danger { border-color: #6b2a20; }
 .btn.wipe { background: #9e2a1c; border-color: #9e2a1c; color: #fff; }
 .btn.big { width: 100%; font-size: 1.05rem; }
@@ -79,6 +80,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--gold); outline: 
 /* ---------- shell ---------- */
 .shell { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) calc(var(--tabs-h) + var(--safe-b)); grid-template-columns: minmax(0, 1fr); }
 .side { display: none; }
+/* Phone, typing: the keyboard takes half the screen, so give the tab bar's space to the messages. */
+@media (max-width: 899px) { .shell.kb-open { grid-template-rows: minmax(0, 1fr) 0; } .shell.kb-open .tabs { display: none; } }
 .main { min-height: 0; min-width: 0; display: flex; flex-direction: column; position: relative; background: radial-gradient(ellipse at 50% -20%, #2c1d12 0%, var(--night) 60%); }
 .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
@@ -298,7 +301,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--gold); outline: 
 .round.leave { background: #b0352a; border-color: #d4473a; transform: rotate(135deg); }
 
 .callbar { display: flex; align-items: center; gap: 8px; padding: calc(6px + var(--safe-t)) 12px 6px; background: #22351f; border-bottom: 1px solid #3e5a32; }
-.callbar + .view .top { padding-top: 10px; }
+/* Only while the call bar is showing does it take the notch space; a hidden bar is still in the page, so match :not([hidden]),
+   or every header loses its notch padding and slides under the iPhone's Dynamic Island. */
+.callbar:not([hidden]) + .view .top { padding-top: 10px; }
 .cb-room { flex: 1; color: #d9f5d2; text-decoration: none; font-weight: 700; font-size: .9rem; display: flex; align-items: center; gap: 8px; }
 .cb-btn { border: 1px solid #3e5a32; background: rgba(0,0,0,.25); border-radius: 999px; padding: 4px 12px; color: #fff; }
 .cb-btn.leave { background: #b0352a; border-color: #d4473a; }
@@ -637,3 +642,9 @@ h3.sec { font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: up
 button.mention { display: inline; font-weight: 700; }
 button.mention:hover { text-decoration: underline; }
 .fbox { display: contents; }
+
+/* ---------- iPhone notch and Dynamic Island ---------- */
+/* iPhone turned sideways: keep everything clear of the notch on the left or right. */
+.shell { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+.rail { padding-left: env(safe-area-inset-left, 0px); width: calc(92px + env(safe-area-inset-left, 0px)); }
+.sheet { max-height: min(88vh, calc(100% - var(--safe-t) - 12px)); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
