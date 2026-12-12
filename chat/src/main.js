@@ -5,6 +5,7 @@ import { langName, guessLang, langOptions } from './langs.js';
 import * as voice from './voice.js';
 import * as push from './push.js';
 import { startA11y, announce, displayPanelHtml, wireDisplay } from './a11y.js';
+import { RULES, RULES_VERSION } from './rules.js';
 
 // ---------- helpers ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -280,6 +281,7 @@ async function enter() {
     if (!role.exists()) await claimCrown(uid);
     if (!member.exists()) return joinScreen();
     S.me = { uid, ...member.val() };
+    if (!(await agreedToRules(uid))) return rulesScreen();
     startApp();
   } catch (error) {
     console.error(error);
@@ -340,6 +342,55 @@ function joinScreen(note = '') {
       joinScreen(/permission/i.test(error.message) ? 'Enter the kingdom code to join.' : error.message);
     }
   };
+}
+
+// ---------- kingdom rules ----------
+// Shown after signing in until the player ticks "I agree"; again whenever RULES_VERSION goes up.
+// Saved in the database (k5chat/agreed/<uid>) so it follows the player to every device.
+const RULES_KEY = 'k5chat.rulesOk';
+async function agreedToRules(uid) {
+  if (Number(localStorage.getItem(`${RULES_KEY}.${uid}`)) >= RULES_VERSION) return true;
+  try {
+    const snap = await fb.get(ref(`k5chat/agreed/${uid}`));
+    const v = Number(snap.val()?.v ?? snap.val()) || 0;
+    if (v >= RULES_VERSION) { localStorage.setItem(`${RULES_KEY}.${uid}`, String(v)); return true; }
+  } catch { /* database rules not published yet: ask on this device */ }
+  return false;
+}
+const rulesListHtml = () => `<ol class="rules-list">${RULES.map(([icon, title, text]) => `<li><span class="rule-ico" aria-hidden="true">${icon}</span><div><b>${esc(title)}</b><p>${esc(text)}</p></div></li>`).join('')}</ol>`;
+
+function rulesScreen() {
+  app.innerHTML = `<div class="center auth rules-gate"><form class="card auth-card rules-card" novalidate>
+    <div class="auth-logo">${shieldSvg()}</div>
+    <h1 class="brand">Kingdom rules</h1>
+    <p class="sub">${RULES_VERSION > 1 && localStorage.getItem(`${RULES_KEY}.${S.user.uid}`) ? 'The rules were updated. ' : ''}Please read them before you enter Kingdom 500.</p>
+    <div class="rules-scroll" tabindex="0" aria-label="Kingdom rules">${rulesListHtml()}</div>
+    <label class="check rules-agree"><input type="checkbox" name="ok" required> <span>I have read and agree with the kingdom rules</span></label>
+    <p class="msg hidden" role="alert"></p>
+    <button class="btn big" type="submit" disabled>Enter Kingdom 500</button>
+    <button class="link" type="button" data-out>Sign out</button>
+  </form></div>`;
+  const form = $('form', app), btn = $('button[type=submit]', form);
+  form.ok.onchange = () => { btn.disabled = !form.ok.checked; };
+  $('[data-out]', form).onclick = () => fb.signOut(fb.auth);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (!form.ok.checked) return;
+    const uid = S.user.uid;
+    btn.disabled = true; btn.textContent = 'Entering…';
+    try { await fb.set(ref(`k5chat/agreed/${uid}`), { v: RULES_VERSION, ts: fb.serverTimestamp() }); }
+    catch (err) { console.warn('Could not save rules agreement:', err.message); }
+    localStorage.setItem(`${RULES_KEY}.${uid}`, String(RULES_VERSION));
+    startApp();
+  };
+}
+
+// Read them again any time from Me.
+function rulesSheet() {
+  sheet(`<div class="welcome"><span class="welcome-logo">${shieldSvg()}</span><h2>Kingdom rules</h2></div>
+    <div class="welcome-text rules-scroll">${rulesListHtml()}</div>
+    <p class="fine">✅ You agreed to these rules.</p>
+    <div class="row"><button class="btn" data-close>Close</button></div>`);
 }
 
 function bannedScreen(ban) {
@@ -2188,6 +2239,7 @@ function meView(full) {
           <option value="all" ${S.me.notify !== 'off' ? 'selected' : ''}>Every message (mute single chats with ⚙️)</option>
           <option value="off" ${S.me.notify === 'off' ? 'selected' : ''}>Nothing</option></select></label>
       </section>
+      <section class="panel"><button class="status-btn" data-krules><span>📜</span><span class="mn"><b>Kingdom rules</b><small>The rules every player agreed to</small></span><span class="chev">›</span></button></section>
       ${displayPanelHtml()}
       ${installHintHtml(true)}
       ${isKing() ? `<section class="panel form">
@@ -2201,6 +2253,7 @@ function meView(full) {
     </div>`;
   const v = $('#view');
   $('[data-status]', v).onclick = statusSheet;
+  $('[data-krules]', v).onclick = rulesSheet;
   $('[data-reset]', v)?.addEventListener('click', resetSheet);
   wireDisplay(v);
   $('[data-farmadd]', v).onclick = farmForm;
