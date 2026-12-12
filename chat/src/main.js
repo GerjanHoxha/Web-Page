@@ -129,6 +129,10 @@ const PHOTO_TEXT = '📷 Photo';
 const myRole = () => S.roles[S.user?.uid] || '';
 const isMod = (uid = S.user?.uid) => ['mod', 'king'].includes(S.roles[uid]);
 const isKing = () => myRole() === 'king';
+// The owner: the website's admin account. It can hand the King role to any player and always take it back;
+// nobody else can ban, mute, remove or change the owner (the database rules enforce the same).
+const isOwner = (uid = S.user?.uid) => Boolean(uid) && S.owner === uid;
+const shielded = uid => isOwner(uid) && !isOwner();
 // Officers: players the king marks as officers. They see private channels (Officers), but have no moderator powers.
 const isOfficer = (uid = S.user?.uid) => S.roles[uid] === 'officer';
 const inner = (uid = S.user?.uid) => isMod(uid) || isOfficer(uid);
@@ -145,7 +149,7 @@ const readable = id => canRead(S.channels[id]) && !kickedFrom(id);
 const canKickAny = () => isKing() || ['R4', 'R5'].includes(rankOf(S.user?.uid));
 const canKick = uid => {
   const me = S.user?.uid;
-  if (!canKickAny() || !uid || uid === me || S.roles[uid] === 'king') return false;
+  if (!canKickAny() || !uid || uid === me || S.roles[uid] === 'king' || shielded(uid)) return false;
   if (isKing()) return true;
   return S.roles[uid] !== 'mod' && rankOf(uid) !== 'R5' && (rankOf(me) === 'R5' || rankOf(uid) !== 'R4');
 };
@@ -377,7 +381,13 @@ function update() {
 function startApp() {
   const uid = S.user.uid;
   shell();
-  listen('k5chat/roles', 'roles', () => { S.rolesIn = true; seedChannels(); watchLatest(); syncBank(); update(); });
+  // The Me page shows King-role buttons, so redraw it when my role or the owner changes.
+  const meKey = () => `${myRole()}|${isOwner()}|${Object.keys(S.roles).find(u => S.roles[u] === 'king') || ''}`;
+  let lastMeKey = '';
+  const roleChanged = () => { const k = meKey(); if (k !== lastMeKey) { lastMeKey = k; if (S.route.tab === 'me' && S.me) meView(true); } };
+  listen('k5chat/roles', 'roles', () => { S.rolesIn = true; seedChannels(); watchLatest(); syncBank(); claimOwner(); roleChanged(); update(); });
+  S.unsubs.push(fb.onValue(ref('k5chat/owner'), snap => { S.owner = snap.val() || ''; claimOwner(); roleChanged(); update(); }, () => {}));
+  S.unsubs.push(() => { S.owner = undefined; S.ownerTried = false; });
   listen('k5chat/channels', 'channels', () => { seedChannels(); watchLatest(); update(); });
   listen('k5chat/members', 'members', () => {
     const m = S.members[uid];
@@ -1275,7 +1285,7 @@ function msgMenu(id) {
   if (!m) return;
   const mine = m.uid === S.user.uid, mod = isMod();
   const targetIsMod = ['mod', 'king'].includes(S.roles[m.uid]);
-  const canModerate = mod && !mine && S.roles[m.uid] !== 'king' && (isKing() || !targetIsMod);
+  const canModerate = mod && !mine && S.roles[m.uid] !== 'king' && !shielded(m.uid) && (isKing() || !targetIsMod);
   const s = sheet(`<div class="rx-pick">${Object.entries(REACTS).map(([k, e]) => `<button data-rx="${k}" class="${S.reacts[id]?.[k]?.[S.user.uid] ? 'on' : ''}" aria-label="${k}">${e}</button>`).join('')}</div>
     <div class="sheet-quote"><b class="${nameCls(m.uid)}">${esc(m.name)}</b> ${esc(m.text.slice(0, 140))}</div>
     <div class="acts">
@@ -2071,16 +2081,18 @@ function memberSheet(uid) {
   const m = S.members[uid];
   if (!m) return;
   const me = uid === S.user.uid, role = S.roles[uid];
-  const canMod = isMod() && !me && role !== 'king' && (isKing() || role !== 'mod');
+  const canMod = isMod() && !me && role !== 'king' && !shielded(uid) && (isKing() || role !== 'mod');
+  const canRole = isKing() && !me && !shielded(uid);
   const s = sheet(`<div class="prof">${avatar(m.name, uid, 'lg')}<div><h2 class="${nameCls(uid)}">${esc(m.name)} ${badge(uid)}</h2><p>${roleName(uid)}${S.ranks[uid] ? ` · ${S.ranks[uid]}` : ''} · ${langName(m.lang)} · <span class="pres">${dot(uid)} ${presenceText(uid)}</span></p>${stOf(uid)?.text ? `<p class="st-big">${esc(stOf(uid).text)}</p>` : ''}</div></div>
     <div class="acts">
       ${!me ? `<a class="act" href="#/c/dm:${uid}">💬 Send a message</a>
         ${friendState(uid) === 'yes' ? '<button class="act" data-f="drop">👥 Friends ✓ (tap to remove)</button>' : friendState(uid) === 'sent' ? '<button class="act" data-f="drop">⏳ Request sent (tap to cancel)</button>' : friendState(uid) === 'got' ? '<button class="act" data-f="acc">✅ Accept friend request</button>' : '<button class="act" data-f="add">➕ Add friend</button>'}` : ''}
       ${isKing() ? `<div class="rank-pick"><span>Rank</span>${RANKS.map(r => `<button class="chip ${S.ranks[uid] === r ? 'on' : ''}" data-rank="${r}">${r}</button>`).join('')}<button class="chip ${!S.ranks[uid] ? 'on' : ''}" data-rank="">None</button></div>` : ''}
-      ${isKing() && !me ? (role === 'mod' ? '<button class="act" data-a="unmod">Remove moderator</button>' : '<button class="act" data-a="mod">🛡️ Make moderator</button>') : ''}
-      ${isKing() && !me && role !== 'mod' ? (role === 'officer' ? '<button class="act" data-a="unmod">Remove officer<small>Can no longer see the Officers channel</small></button>' : '<button class="act" data-a="officer">🎖️ Make officer<small>Can see and chat in the Officers channel</small></button>') : ''}
+      ${canRole ? (role === 'mod' ? '<button class="act" data-a="unmod">Remove moderator</button>' : '<button class="act" data-a="mod">🛡️ Make moderator</button>') : ''}
+      ${canRole && role !== 'mod' ? (role === 'officer' ? '<button class="act" data-a="unmod">Remove officer<small>Can no longer see the Officers channel</small></button>' : '<button class="act" data-a="officer">🎖️ Make officer<small>Can see and chat in the Officers channel</small></button>') : ''}
       ${canMod ? (mutedUntil(uid) ? '<button class="act" data-a="unmute">🔊 Unmute</button>' : '<button class="act" data-a="mute1">🔇 Mute for 1 hour</button><button class="act" data-a="mute24">🔇 Mute for 24 hours</button>') : ''}
       ${canMod ? '<button class="act danger" data-a="ban">⛔ Ban from the chat</button>' : ''}
+      ${isKing() && !me && !S.bans[uid] ? '<button class="act crown" data-a="crown">👑 Make King<small>Give them the King role. You become a moderator.</small></button>' : ''}
       <button class="act" data-close>Close</button>
     </div>`);
   $$('[data-f]', s).forEach(b => b.onclick = async () => {
@@ -2095,6 +2107,7 @@ function memberSheet(uid) {
   });
   $$('[data-a]', s).forEach(b => b.onclick = async () => {
     const a = b.dataset.a;
+    if (a === 'crown') { closeSheet(); crownSheet(uid); return; }
     try {
       if (a === 'mod') await fb.set(ref(`k5chat/roles/${uid}`), 'mod');
       if (a === 'officer') { await fb.set(ref(`k5chat/roles/${uid}`), 'officer'); toast(`${m.name} is now an officer.`); }
@@ -2129,6 +2142,50 @@ function farmForm() {
       closeSheet(); toast(`${name} linked.`);
     } catch { toast(`"${name}" is already used by another account. Every account needs its own name.`, true); }
   };
+}
+
+// The website's admin account marks itself as the owner once (the rules let only that account write it).
+function claimOwner() {
+  if (S.owner === undefined || S.owner === S.user.uid || !isKing() || S.ownerTried) return;
+  S.ownerTried = true;
+  fb.set(ref('k5chat/owner'), S.user.uid).catch(() => { /* not the owner */ });
+}
+
+// Hand the King role to another player. One database update: they become King, you become a moderator.
+function crownSheet(uid) {
+  const m = S.members[uid];
+  if (!m || !isKing() || uid === S.user.uid) return;
+  const s = sheet(`<h2>👑 Make ${esc(m.name)} King?</h2>
+    <p class="fine left"><b>${esc(m.name)} gets every King power:</b> ranks, moderators and officers, channel settings, the welcome message, events, the tribe bank and Reset chat history.</p>
+    <p class="fine left"><b>You become a moderator</b> and lose those King powers.${isOwner() ? ' As the owner you can take the King role back at any time from Me, and the new King cannot ban, mute or remove you.' : ''}</p>
+    <label><span>Type <b>KING</b> to confirm</span><input data-crownword autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="crown-hint"></label>
+    <p class="fine left" id="crown-hint">Capital letters, exactly KING.</p>
+    <div class="row"><button class="btn ghost" data-close>Cancel</button><button class="btn" data-crowngo disabled>Make ${esc(m.name)} King</button></div>`);
+  const word = $('[data-crownword]', s), go = $('[data-crowngo]', s);
+  word.focus();
+  word.oninput = () => { go.disabled = word.value.trim() !== 'KING'; };
+  go.onclick = async () => {
+    if (word.value.trim() !== 'KING' || !isKing()) return;
+    go.disabled = true; go.textContent = 'Passing the crown…';
+    try {
+      await fb.update(ref('k5chat/roles'), { [uid]: 'king', [S.user.uid]: 'mod' });
+      closeSheet(); toast(`👑 ${m.name} is now the King.`);
+    } catch (e) {
+      go.disabled = false; go.textContent = `Make ${m.name} King`;
+      toast(/permission/i.test(e.message) ? 'Not allowed. Publish the new database rules in Firebase first.' : e.message, true);
+    }
+  };
+}
+
+// Owner only: become King again. Whoever is King now becomes a moderator.
+async function takeCrownBack(btn) {
+  if (!isOwner() || isKing()) return;
+  if (!confirmInline(btn, 'become King again')) return;
+  const kings = Object.keys(S.roles).filter(u => S.roles[u] === 'king');
+  try {
+    await fb.update(ref('k5chat/roles'), { ...Object.fromEntries(kings.map(u => [u, 'mod'])), [S.user.uid]: 'king' });
+    toast('👑 You are the King again.');
+  } catch (e) { toast(/permission/i.test(e.message) ? 'Not allowed. Publish the new database rules in Firebase first.' : e.message, true); }
 }
 
 // King only: wipe all chat history (the database rules allow this to the King alone).
@@ -2190,7 +2247,16 @@ function meView(full) {
       </section>
       ${displayPanelHtml()}
       ${installHintHtml(true)}
+      ${isOwner() && !isKing() ? `<section class="panel form">
+        <h3>👑 King role</h3>
+        <p class="fine left">${(() => { const k = Object.keys(S.roles).find(u => S.roles[u] === 'king'); return k && S.members[k] ? `${esc(S.members[k].name)} is the King now.` : 'Nobody is the King right now.'; })()} You own the app, so you can take the King role back. The current King becomes a moderator.</p>
+        <button class="btn ghost" data-crownback>👑 Become King again</button>
+      </section>` : ''}
       ${isKing() ? `<section class="panel form">
+        <h3>👑 Give the King role</h3>
+        <p class="fine left">Open <a href="#/members">Members</a>, tap the player and choose <b>👑 Make King</b>. You become a moderator.</p>
+      </section>
+      <section class="panel form">
         <h3>👑 Reset chat history</h3>
         <p class="fine left">Start clean before sharing the app: removes every message in all channels and private chats. Players, channels, ranks and the tribe bank stay.</p>
         <button class="btn ghost danger" data-reset>🧹 Reset chat history…</button>
@@ -2202,6 +2268,7 @@ function meView(full) {
   const v = $('#view');
   $('[data-status]', v).onclick = statusSheet;
   $('[data-reset]', v)?.addEventListener('click', resetSheet);
+  $('[data-crownback]', v)?.addEventListener('click', e => takeCrownBack(e.currentTarget));
   wireDisplay(v);
   $('[data-farmadd]', v).onclick = farmForm;
   $$('[data-farmdel]', v).forEach(b => b.onclick = async () => {
