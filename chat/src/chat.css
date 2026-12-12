@@ -39,6 +39,7 @@ a { color: var(--gold); }
 .btn:disabled { opacity: .55; cursor: default; }
 .btn.ghost { background: transparent; color: var(--gold-light); border-color: var(--field-edge); }
 .btn.danger, .act.danger { color: var(--red) !important; }
+.act.crown { color: var(--gold-light); }
 .btn.ghost.danger { border-color: #6b2a20; }
 .btn.wipe { background: #9e2a1c; border-color: #9e2a1c; color: #fff; }
 .btn.big { width: 100%; font-size: 1.05rem; }
