@@ -663,3 +663,7 @@ button.mention:hover { text-decoration: underline; }
 .welcome-text.rules-scroll { padding: 4px 12px; }
 /* Swiping between bottom tabs: the page slides inside the main area, never over the tab bar. */
 .main { overflow: hidden; }
+
+/* Floating ❤ support bubble: right edge, above the message box and the tab bar. */
+:root { --donate-right: calc(12px + env(safe-area-inset-right, 0px)); --donate-bottom: calc(var(--tabs-h) + var(--safe-b) + 78px); }
+@media (min-width: 900px) { :root { --donate-bottom: 96px; --donate-right: 20px; } }

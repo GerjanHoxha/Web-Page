@@ -756,8 +756,5 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 .codes-modal-list .code-reward { grid-column: 1; grid-row: 2; }
 .codes-modal-list .copy-code { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 
-/* Donate (PayPal tip) row in the footer */
-.footer-donate { order: 9; width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 14px; border-top: 1px solid rgba(201,162,78,.2); }
-.footer-donate .btn-gold-sm { min-height: 40px; display: inline-flex; align-items: center; }
-.donate-note { color: var(--muted); font-size: .85rem; }
-@media (max-width: 760px) { .footer-donate { padding-right: 64px; } }
+/* Floating ❤ support bubble: bottom-left, away from the sound button on the right. */
+:root { --donate-left: calc(18px + env(safe-area-inset-left, 0px)); --donate-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }

@@ -6,6 +6,7 @@ import * as voice from './voice.js';
 import * as push from './push.js';
 import { startA11y, announce, displayPanelHtml, wireDisplay } from './a11y.js';
 import { RULES, RULES_VERSION } from './rules.js';
+import { startDonateBubble } from '../../src/donate-bubble.js';
 
 // ---------- helpers ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -13,6 +14,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const app = document.getElementById('app');
 startA11y();
+startDonateBubble();
 
 // iPhone: keep the app pinned to the screen. Safari can still pinch-zoom an installed app and slide
 // the whole page up under the camera when the keyboard opens or a swipe drags it, so:
@@ -2493,11 +2495,6 @@ function meView(full) {
         <p class="fine left">Start clean before sharing the app: removes every message in all channels and private chats. Players, channels, ranks and the tribe bank stay.</p>
         <button class="btn ghost danger" data-reset>🧹 Reset chat history…</button>
       </section>` : ''}
-      <section class="panel form">
-        <h3>❤️ Support Kingdom 500</h3>
-        <p class="fine left">The app and website are free. If you want to help pay for hosting, you can leave a tip on PayPal. It gives no in-game perks.</p>
-        <a class="btn" href="#" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;text-decoration:none">❤️ Support on PayPal</a>
-      </section>
       <section class="panel">
         <button class="btn ghost danger" data-out>Sign out</button>
       </section>
