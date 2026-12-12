@@ -21,14 +21,36 @@ startA11y();
 document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 if (window.visualViewport) {
   const vv = window.visualViewport;
+  // Is a text box focused (so a keyboard may be up)?
+  const typingNow = () => {
+    const a = document.activeElement;
+    return !!a && (a.tagName === 'TEXTAREA' || a.isContentEditable
+      || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|file|color|image)$/i.test(a.type)));
+  };
   const fit = () => {
-    const kb = vv.height < window.innerHeight - 1;
+    // Compare with the page itself, not window.innerHeight: on iPhone (above all the installed app)
+    // innerHeight can shrink along with the keyboard, which made the old check miss it, so the
+    // keyboard sat on top of the input. html is pinned to the screen, so its height is the full screen.
+    const full = document.documentElement.getBoundingClientRect().height || window.innerHeight;
+    const kb = typingNow() && vv.height < full - 1;
+    document.documentElement.classList.toggle('kb-up', kb);
     app.style.height = kb ? `${Math.round(vv.height)}px` : '';
-    app.style.transform = kb && vv.offsetTop ? `translateY(${Math.round(vv.offsetTop)}px)` : '';
+    // Safari slides the visible area down to the input instead of moving the page: follow it,
+    // never further than the keyboard's height (so it can't run away into an endless scroll).
+    const top = kb ? Math.max(0, Math.min(vv.offsetTop, full - vv.height)) : 0;
+    app.style.transform = top > 0 ? `translateY(${Math.round(top)}px)` : '';
     if (!kb && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
   };
-  vv.addEventListener('resize', () => { fit(); pinChat(); });
+  const refit = () => { fit(); pinChat(); };
+  vv.addEventListener('resize', refit);
   vv.addEventListener('scroll', fit);
+  // While the keyboard is up, a drag outside the message list must not slide the whole screen around
+  // (iPhone does that, and it looked like an endless empty scroll). Lists and the text box still scroll.
+  document.addEventListener('touchmove', e => {
+    if (document.documentElement.classList.contains('kb-up') && e.cancelable && !e.target.closest?.('.scroll, textarea, .sheet, .suggest, .gif-pick')) e.preventDefault();
+  }, { passive: false });
+  // The keyboard animates in and out; some iPhones send no resize at the end, so check again as it settles.
+  ['focusin', 'focusout'].forEach(t => document.addEventListener(t, () => { refit(); [100, 300, 600].forEach(ms => setTimeout(refit, ms)); }));
 }
 // When the keyboard opens over the chat, bring the last message back above the input.
 function pinChat() {
