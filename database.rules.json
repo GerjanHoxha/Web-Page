@@ -562,6 +562,9 @@
           "ts": {
             ".validate": "newData.isNumber()"
           },
+          "off": {
+            ".validate": "newData.isBoolean()"
+          },
           "$other": {
             ".validate": false
           }
