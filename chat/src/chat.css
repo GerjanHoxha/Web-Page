@@ -661,3 +661,5 @@ button.mention:hover { text-decoration: underline; }
 .rules-agree { font-weight: 600; align-items: flex-start; }
 .rules-agree input { flex: none; margin-top: 1px; }
 .welcome-text.rules-scroll { padding: 4px 12px; }
+/* Swiping between bottom tabs: the page slides inside the main area, never over the tab bar. */
+.main { overflow: hidden; }

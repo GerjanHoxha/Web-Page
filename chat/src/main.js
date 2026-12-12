@@ -577,6 +577,7 @@ function shell() {
     <nav class="tabs" aria-label="Sections"></nav>
   </div>`;
   wireSwipe($('.main'));
+  wireTabSwipe($('.main'));
 }
 
 function renderSide() {
@@ -815,6 +816,87 @@ function wireSwipe(el) {
     if (dx > 60 && Math.abs(dy) < dx * 0.6 && Date.now() - start.t < 800) openRail();
     start = null;
   }, { passive: true });
+}
+
+// Phones: swipe sideways anywhere to move to the next bottom tab, in tab-bar order.
+// The page follows the finger, like turning pages: drag it left to reach the tab on the right,
+// drag it right to reach the tab on the left. Sideways scrollers, sliders, text boxes and
+// swipe-to-reply on a message keep their own swipe; dragging right in a chat still opens the circles.
+function tabOrder() { return ['c', 'events', 'voice', 'members', ...(canBank() ? ['bank'] : []), 'me']; }
+function scrollsSideways(el, stop) {
+  for (; el && el !== stop; el = el.parentElement) {
+    if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
+  }
+  return false;
+}
+function wireTabSwipe(main) {
+  let s = null;
+  const view = () => $('#view');
+  const reset = (animate) => {
+    const v = view();
+    if (!v) return;
+    v.style.transition = animate ? 'transform .18s ease-out' : '';
+    v.style.transform = '';
+    if (animate) setTimeout(() => { v.style.transition = ''; v.style.willChange = ''; }, 200); else v.style.willChange = '';
+  };
+  main.addEventListener('touchstart', e => {
+    s = null;
+    if (wide() || e.touches.length !== 1 || $('.sheet-wrap, .rail-wrap')) return;
+    const x = e.touches[0].clientX;
+    if (x < 18 || x > window.innerWidth - 18) return; // leave the screen edges to the browser's own back swipe
+    const field = e.target.closest('textarea, input, select, [contenteditable]');
+    // A text box only keeps the swipe while you are typing in it (to move the cursor); sliders always keep it.
+    if ((field && (field === document.activeElement || field.type === 'range')) || e.target.closest('.gif-grid, .callbar') || scrollsSideways(e.target, main)) return;
+    const order = tabOrder();
+    const i = order.indexOf(S.route.tab === 'dm' ? 'c' : S.route.tab);
+    if (i < 0) return;
+    s = { x, y: e.touches[0].clientY, t: Date.now(), i, order, dx: 0, on: false, lx: x, lt: Date.now(), vx: 0 };
+  }, { passive: true });
+  main.addEventListener('touchmove', e => {
+    if (!s) return;
+    if (e.defaultPrevented && !s.on) { s = null; return; } // swipe-to-reply took this one
+    const x = e.touches[0].clientX, dx = x - s.x, dy = e.touches[0].clientY - s.y;
+    if (!s.on) {
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+      const next = s.i + (dx < 0 ? 1 : -1);
+      if (Math.abs(dx) < Math.abs(dy) * 1.3 || !e.cancelable || Date.now() - s.t > 600 || next < 0 || next >= s.order.length) { s = null; return; }
+      s.on = true; s.toward = dx < 0 ? -1 : 1; s.next = next; s.from = s.x + s.toward * 12;
+      const v = view(); v.style.transition = 'none'; v.style.willChange = 'transform';
+    }
+    e.preventDefault();
+    const now = Date.now();
+    s.vx = (x - s.lx) / Math.max(1, now - s.lt); s.lx = x; s.lt = now;
+    // Only towards the tab that exists; a gentle stop when dragged back past the start.
+    let d = x - s.from;
+    if (Math.sign(d) !== s.toward) d /= 4;
+    s.dx = d;
+    view().style.transform = `translateX(${d}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (!s?.on) { s = null; return; }
+    const { dx, vx, next, order, toward } = s;
+    s = null;
+    const w = main.clientWidth;
+    const go = Math.sign(dx) === toward && (Math.abs(dx) > w * 0.22 || (Math.abs(dx) > 30 && Math.sign(vx) === toward && Math.abs(vx) > 0.35));
+    if (!go) return reset(true);
+    const tab = order[next];
+    const last = localStorage.getItem('k5chat.lastCh');
+    // Straight to the last channel, so the chat isn't drawn twice on the way.
+    history.pushState(null, '', tab === 'c' && last && sortedChannels().some(([id]) => id === last) ? `#/c/${last}` : `#/${tab}`);
+    route();
+    const v = view();
+    if (!v) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return reset(false);
+    // The new page slides in from the side it was reached from, straight from where the finger let go.
+    v.style.transition = 'none';
+    v.style.transform = `translateX(${dx - toward * w}px)`;
+    v.getBoundingClientRect();
+    v.style.transition = 'transform .2s cubic-bezier(.2,.8,.3,1)';
+    v.style.transform = '';
+    setTimeout(() => { v.style.transition = ''; v.style.willChange = ''; }, 220);
+  };
+  main.addEventListener('touchend', end, { passive: true });
+  main.addEventListener('touchcancel', () => { if (s?.on) reset(true); s = null; }, { passive: true });
 }
 
 function chatView(full) {
