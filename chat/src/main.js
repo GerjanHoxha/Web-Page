@@ -186,14 +186,25 @@ const allChannels = () => Object.entries(S.channels).filter(([id]) => readable(i
 const sortedChannels = () => allChannels().filter(([id]) => !S.left[id] || S.ch === id);
 const badge = uid => (S.roles[uid] === 'king' ? '<span class="badge king" title="King">👑</span>' : S.roles[uid] === 'mod' ? '<span class="badge mod" title="Moderator">🛡️</span>' : S.roles[uid] === 'officer' ? '<span class="badge officer" title="Officer">🎖️</span>' : '')
   + (S.ranks[uid] ? `<span class="rank r${S.ranks[uid].slice(1)}" title="Rank ${S.ranks[uid]}">${S.ranks[uid]}</span>` : '');
-const isOnline = uid => (S.online[uid]?.ts || 0) > Date.now() - 10 * 60 * 1000;
+const isOnline = uid => !S.online[uid]?.off && (S.online[uid]?.ts || 0) > Date.now() - 10 * 60 * 1000;
+// "Last seen" for offline players: the time of their last heartbeat, or of when they closed the app.
+const lastSeenTs = uid => S.online[uid]?.ts || 0;
+const agoText = ts => {
+  const m = Math.max(0, Math.floor((Date.now() + (S.clockSkew || 0) - ts) / 60000));
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  if (m < 24 * 60) return `${Math.floor(m / 60)} h ago`;
+  if (m < 30 * 24 * 60) { const d = Math.floor(m / 1440); return d === 1 ? 'yesterday' : `${d} days ago`; }
+  return `on ${new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short' })}`;
+};
+const lastSeenText = uid => lastSeenTs(uid) ? `Last seen ${agoText(lastSeenTs(uid))}` : 'Offline';
 // Status (Discord style): online / idle / do not disturb, plus an optional "what I'm doing" line. Resets at midnight.
 const endOfDay = () => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); };
 const stOf = uid => { const st = S.status[uid]; return st && st.until > Date.now() ? st : null; };
 const presence = uid => !isOnline(uid) ? '' : ({ idle: 'idle', dnd: 'dnd' })[stOf(uid)?.s] || 'on';
 const dot = uid => `<span class="on-dot ${presence(uid)}"></span>`;
 const PRESENCE = { online: ['🟢', 'Online', 'Shows you are around'], idle: ['🌙', 'Idle', 'Shows you are away for a bit'], dnd: ['⛔', 'Do Not Disturb', 'No notifications, except rally alerts'] };
-const presenceText = uid => { const p = presence(uid); return p ? PRESENCE[p === 'on' ? 'online' : p][1] : 'Offline'; };
+const presenceText = uid => { const p = presence(uid); return p ? PRESENCE[p === 'on' ? 'online' : p][1] : lastSeenText(uid); };
 const STATUS_PRESETS = ['⚔️ Ready for rally', '🛡️ Shielded', '🌾 Gathering', '🔨 Building', '💤 Sleeping'];
 const statusLine = uid => stOf(uid)?.text ? `<span class="st-text">${esc(stOf(uid).text)}</span>` : '';
 // Name color follows the rank, like Discord role colors.
@@ -504,10 +515,13 @@ function startApp() {
   const me = ref(`k5chat/online/${uid}`);
   const offConn = fb.onValue(ref('.info/connected'), snap => {
     if (snap.val() !== true) return;
-    fb.onDisconnect(me).remove().then(() => fb.set(me, { ts: fb.serverTimestamp() })).catch(() => {});
+    // On close, keep the time (marked off) so others see "Last seen …". Falls back to removing it if the rules are older.
+    fb.onDisconnect(me).set({ ts: fb.serverTimestamp(), off: true })
+      .catch(() => fb.onDisconnect(me).remove())
+      .then(() => fb.set(me, { ts: fb.serverTimestamp() })).catch(() => {});
   });
   const beat = setInterval(() => fb.set(me, { ts: fb.serverTimestamp() }).catch(() => {}), 4 * 60 * 1000);
-  S.unsubs.push(offConn, () => clearInterval(beat), () => fb.remove(me).catch(() => {}));
+  S.unsubs.push(offConn, () => clearInterval(beat), () => goOffline(uid));
   S.unsubs.push(voice.onChange(update));
   const tick = setInterval(() => { if (S.route.tab === 'events') renderView(false); }, 30000);
   S.unsubs.push(() => clearInterval(tick));
@@ -516,6 +530,12 @@ function startApp() {
   setTimeout(askPushOnce, 1500);
   if (!startApp.wired) { window.addEventListener('hashchange', () => S.me && route()); startApp.wired = true; }
   route();
+}
+
+// Leaves the "last seen" time behind when signing out (or just removes the dot if the rules are older).
+function goOffline(uid) {
+  const me = ref(`k5chat/online/${uid}`);
+  return fb.set(me, { ts: fb.serverTimestamp(), off: true }).catch(() => fb.remove(me)).catch(() => {});
 }
 
 // Asks once per device to turn on notifications (the browser needs a tap before it may show its own prompt).
@@ -1039,7 +1059,7 @@ function renderChatHead() {
   if (ch.dm) {
     const o = ch.other, typing = typingHtml();
     head.innerHTML = `<button class="rail-btn" data-rail aria-label="Channels">☰${sortedChannels().some(([id]) => unread(id)) || dmUnread() ? '<span class="dot"></span>' : ''}</button>
-      ${avatar(ch.name, o)}<div class="ch-head"><b>${esc(ch.name)} ${badge(o)}</b><small>${typing || (isOnline(o) ? `<span class="on-dot ${presence(o)}"></span> ${presenceText(o)}${stOf(o)?.text ? ` · ${esc(stOf(o).text)}` : ''}` : 'offline')}</small></div>
+      ${avatar(ch.name, o)}<div class="ch-head"><b>${esc(ch.name)} ${badge(o)}</b><small>${typing || (isOnline(o) ? `<span class="on-dot ${presence(o)}"></span> ${presenceText(o)}${stOf(o)?.text ? ` · ${esc(stOf(o).text)}` : ''}` : esc(lastSeenText(o)))}</small></div>
       <a class="gear" href="#/dm" aria-label="All messages">🏠</a>`;
     $('[data-rail]', head)?.addEventListener('click', openRail);
     return;
@@ -1898,7 +1918,7 @@ function homeView() {
   const row = (uid, m, right, sub) => `<li><div class="mrow"><a class="mrow-main" href="#/c/dm:${uid}"><span class="av-wrap">${avatar(m.name, uid)}${dot(uid)}</span><span class="mn"><b>${esc(m.name)} ${badge(uid)}</b><small>${sub}</small></span></a>${right}</div></li>`;
   // Friend requests (received and sent) are shown as cards: player on top, status pill, buttons along the bottom.
   const reqCard = (uid, m, kind) => `<li class="req-card ${kind}"><a class="req-who" href="#/c/dm:${uid}"><span class="av-wrap">${avatar(m.name, uid)}${dot(uid)}</span>
-      <span class="mn"><b>${esc(m.name)} ${badge(uid)}</b><small>${isOnline(uid) ? 'Online' : 'Offline'}</small></span>
+      <span class="mn"><b>${esc(m.name)} ${badge(uid)}</b><small>${isOnline(uid) ? 'Online' : lastSeenText(uid)}</small></span>
       <span class="req-pill">${kind === 'got' ? '📨 Wants to be friends' : '⏳ Waiting'}</span></a>
     <div class="req-acts">${kind === 'got'
       ? `<button class="btn sm" data-acc="${uid}">✓ Accept</button><button class="btn sm ghost danger" data-drop="${uid}">✕ Decline</button>`
@@ -1915,13 +1935,13 @@ function homeView() {
     const yes = people(u => friendState(u) === 'yes').sort((a, b) => Number(isOnline(b[0])) - Number(isOnline(a[0])) || a[1].name.localeCompare(b[1].name));
     body = `${got.length ? `<h3 class="sec">Friend requests — ${got.length}</h3><ul class="req-list">${got.map(([uid, m]) => reqCard(uid, m, 'got')).join('')}</ul>` : ''}
       <h3 class="sec">Friends — ${yes.length}${yes.length ? ` · ${yes.filter(([u]) => isOnline(u)).length} online` : ''}</h3>
-      ${yes.length ? `<ul class="members">${yes.map(([uid, m]) => row(uid, m, `<a class="round-sm" href="#/c/dm:${uid}" aria-label="Message">💬</a>`, isOnline(uid) ? 'Online' : 'Offline')).join('')}</ul>` : '<p class="fine left">No friends yet. Add some from the "Add friend" tab.</p>'}
+      ${yes.length ? `<ul class="members">${yes.map(([uid, m]) => row(uid, m, `<a class="round-sm" href="#/c/dm:${uid}" aria-label="Message">💬</a>`, isOnline(uid) ? 'Online' : lastSeenText(uid))).join('')}</ul>` : '<p class="fine left">No friends yet. Add some from the "Add friend" tab.</p>'}
       ${sent.length ? `<h3 class="sec">Sent requests — ${sent.length}</h3><ul class="req-list">${sent.map(([uid, m]) => reqCard(uid, m, 'sent')).join('')}</ul>` : ''}`;
   } else {
     const q = (S.friendQ || '').toLowerCase();
     const list = people(u => !friendState(u) || friendState(u) === 'got').filter(([, m]) => !q || m.name.toLowerCase().includes(q)).sort((a, b) => a[1].name.localeCompare(b[1].name));
     body = `<input id="fq" class="search" type="search" placeholder="Search players by name" value="${esc(S.friendQ || '')}">
-      <ul class="members">${list.map(([uid, m]) => row(uid, m, `<button class="btn sm" data-add="${uid}" ${friendBusy.has(uid) ? 'disabled' : ''}>${friendBusy.has(uid) ? 'Sending…' : friendState(uid) === 'got' ? 'Accept' : 'Add friend'}</button>`, isOnline(uid) ? 'Online' : 'Offline')).join('') || '<p class="fine left">No players found.</p>'}</ul>`;
+      <ul class="members">${list.map(([uid, m]) => row(uid, m, `<button class="btn sm" data-add="${uid}" ${friendBusy.has(uid) ? 'disabled' : ''}>${friendBusy.has(uid) ? 'Sending…' : friendState(uid) === 'got' ? 'Accept' : 'Add friend'}</button>`, isOnline(uid) ? 'Online' : lastSeenText(uid))).join('') || '<p class="fine left">No players found.</p>'}</ul>`;
   }
   const hadFocus = document.activeElement?.id === 'fq';
   $('#view').innerHTML = `<header class="top"><button class="rail-btn" data-rail aria-label="Channels">☰</button><h1>Friends & messages</h1></header>
@@ -2268,14 +2288,14 @@ function membersView() {
   const list = Object.entries(S.members).filter(([, m]) => !q || m.name.toLowerCase().includes(q));
   const group = uid => S.roles[uid] === 'king' ? 'King' : S.roles[uid] === 'mod' ? 'Moderators' : S.roles[uid] === 'officer' ? 'Officers' : S.ranks[uid] || 'Members';
   const ORDER = ['King', 'Moderators', 'Officers', ...RANKS, 'Members'];
-  list.sort((a, b) => ORDER.indexOf(group(a[0])) - ORDER.indexOf(group(b[0])) || Number(isOnline(b[0])) - Number(isOnline(a[0])) || a[1].name.localeCompare(b[1].name));
+  list.sort((a, b) => ORDER.indexOf(group(a[0])) - ORDER.indexOf(group(b[0])) || Number(isOnline(b[0])) - Number(isOnline(a[0])) || (isOnline(a[0]) ? 0 : lastSeenTs(b[0]) - lastSeenTs(a[0])) || a[1].name.localeCompare(b[1].name));
   const banned = Object.entries(S.bans);
   const hadFocus = document.activeElement?.id === 'mq';
   $('#view').innerHTML = `<header class="top"><h1>Members <small>${Object.keys(S.members).length} · ${onlineCount()} online</small></h1></header>
     <div class="scroll pad">
       <input id="mq" class="search" type="search" placeholder="Search players" value="${esc(S.memberQ || '')}">
       <ul class="members">${list.map(([uid, m], i) => `${i === 0 || group(list[i - 1][0]) !== group(uid) ? `<li class="grp">${esc(group(uid))} — ${list.filter(([u]) => group(u) === group(uid)).length}</li>` : ''}<li><button data-mem="${uid}">${avatar(m.name, uid)}${dot(uid)}
-        <span class="mn"><b><span class="${nameCls(uid)}">${esc(m.name)}</span> ${badge(uid)}</b><small>${stOf(uid)?.text ? statusLine(uid) : `${roleName(uid)} · ${langName(m.lang)}`}${mutedUntil(uid) ? ' · 🔇 muted' : ''}</small></span></button></li>`).join('')}</ul>
+        <span class="mn"><b><span class="${nameCls(uid)}">${esc(m.name)}</span> ${badge(uid)}</b><small>${stOf(uid)?.text && isOnline(uid) ? statusLine(uid) : isOnline(uid) ? `${roleName(uid)} · ${langName(m.lang)}` : `${roleName(uid)} · ${lastSeenText(uid)}`}${mutedUntil(uid) ? ' · 🔇 muted' : ''}</small></span></button></li>`).join('')}</ul>
       ${isMod() && banned.length ? `<h3 class="sec">Banned</h3><ul class="members">${banned.map(([uid, b]) => `<li><button data-unban="${uid}">${avatar(b.name || '?', uid)}<span class="mn"><b>${esc(b.name || uid.slice(0, 6))}</b><small>Tap to unban</small></span></button></li>`).join('')}</ul>` : ''}
     </div>`;
   const mq = $('#mq');
@@ -2533,7 +2553,7 @@ function meView(full) {
     const uid = S.user.uid;
     await voice.leave();
     await push.disable(uid).catch(() => {});
-    await fb.remove(ref(`k5chat/online/${uid}`)).catch(() => {});
+    await goOffline(uid);
     S.me = null;
     await fb.signOut(fb.auth);
     location.hash = '';
