@@ -627,3 +627,13 @@ h3.sec { font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: up
 .big-text .top { flex-wrap: wrap; }
 /* Count badges: white text needs a darker red to be readable. */
 .pill-in, .rail-badge { background: #b3362a; }
+
+/* Tap a player's avatar, name or @mention in the chat to open their profile. */
+.prof-btn { border: 0; margin: 0; font: inherit; cursor: pointer; text-align: inherit; }
+.prof-btn:not(.mention) { background: none; padding: 0; color: inherit; display: inline-flex; align-items: center; gap: 6px; border-radius: 6px; }
+.prof-btn:hover b, .prof-btn:focus-visible b { text-decoration: underline; }
+.prof-btn:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+.prof-btn.av-btn { flex: none; align-self: flex-start; border-radius: 50%; }
+button.mention { display: inline; font-weight: 700; }
+button.mention:hover { text-decoration: underline; }
+.fbox { display: contents; }
