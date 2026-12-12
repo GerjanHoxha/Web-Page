@@ -627,3 +627,5 @@ h3.sec { font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: up
 .big-text .top { flex-wrap: wrap; }
 /* Count badges: white text needs a darker red to be readable. */
 .pill-in, .rail-badge { background: #b3362a; }
+/* Swiping between bottom tabs: the page slides inside the main area, never over the tab bar. */
+.main { overflow: hidden; }
