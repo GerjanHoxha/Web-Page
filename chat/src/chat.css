@@ -627,3 +627,16 @@ h3.sec { font: 700 .72rem var(--body); letter-spacing: .14em; text-transform: up
 .big-text .top { flex-wrap: wrap; }
 /* Count badges: white text needs a darker red to be readable. */
 .pill-in, .rail-badge { background: #b3362a; }
+
+/* Kingdom rules (shown on sign in until the player agrees) */
+.rules-card { max-width: 520px; }
+.rules-scroll { max-height: 48vh; overflow: auto; text-align: left; background: rgba(0,0,0,.25); border: 1px solid var(--edge); border-radius: 12px; padding: 4px 12px; }
+.rules-list { list-style: none; margin: 0; padding: 0; }
+.rules-list li { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--edge); }
+.rules-list li:last-child { border-bottom: 0; }
+.rule-ico { font-size: 1.3em; line-height: 1.2; flex: none; }
+.rules-list b { display: block; color: var(--bone); }
+.rules-list p { margin: 2px 0 0; line-height: 1.45; opacity: .85; }
+.rules-agree { font-weight: 600; align-items: flex-start; }
+.rules-agree input { flex: none; margin-top: 1px; }
+.welcome-text.rules-scroll { padding: 4px 12px; }
