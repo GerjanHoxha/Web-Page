@@ -26,8 +26,13 @@ if (window.visualViewport) {
     app.style.transform = kb && vv.offsetTop ? `translateY(${Math.round(vv.offsetTop)}px)` : '';
     if (!kb && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
   };
-  vv.addEventListener('resize', fit);
+  vv.addEventListener('resize', () => { fit(); pinChat(); });
   vv.addEventListener('scroll', fit);
+}
+// When the keyboard opens over the chat, bring the last message back above the input.
+function pinChat() {
+  const box = document.getElementById('msgs');
+  if (box && box._stick) box.scrollTop = box.scrollHeight;
 }
 const REACTS = { like: '👍', love: '❤️', haha: '😂', fire: '🔥', axe: '🪓', wow: '😮', sad: '😢' };
 const DEFAULT_CHANNELS = {
@@ -1133,6 +1138,17 @@ function renderMsgs() {
 
 function wireMsgs(box) {
   box.dataset.wired = '1';
+  // Keep the newest message in sight when the list gets shorter: the phone keyboard opening,
+  // the composer growing, a reply bar showing. If the player was reading the bottom, stay there.
+  box._stick = true;
+  box.addEventListener('scroll', () => { box._stick = box.scrollHeight - box.scrollTop - box.clientHeight < 40; }, { passive: true });
+  if (window.ResizeObserver) {
+    let h = box.clientHeight;
+    new ResizeObserver(() => {
+      if (box.clientHeight !== h && box._stick) box.scrollTop = box.scrollHeight;
+      h = box.clientHeight;
+    }).observe(box);
+  }
   box.addEventListener('click', e => {
     const rx = e.target.closest('[data-rx]');
     if (rx) return toggleReact(rx.dataset.mid, rx.dataset.rx);
@@ -1321,6 +1337,12 @@ function renderComposer() {
   const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 140) + 'px'; };
   inp.addEventListener('input', () => { grow(); suggestMentions(inp); inp.value.trim() ? typingPing() : typingStop(); });
   inp.addEventListener('blur', () => typingStop());
+  // The keyboard slides up over ~300ms and phones report its size in steps, so pin again as it settles.
+  // On a phone the tab bar also hides while typing, so the keyboard leaves more room for the chat.
+  inp.addEventListener('focus', () => { $('.shell')?.classList.add('kb-open'); pinChat(); [120, 320, 600].forEach(t => setTimeout(pinChat, t)); });
+  inp.addEventListener('blur', () => $('.shell')?.classList.remove('kb-open'));
+  // Tapping Send keeps the keyboard up instead of closing and reopening it.
+  $('.send', wrap)?.addEventListener('mousedown', e => { if (document.activeElement === inp) e.preventDefault(); });
   const file = $('[data-file]', wrap);
   $('[data-plus]', wrap)?.addEventListener('click', () => plusMenu(file));
   file?.addEventListener('change', () => { const f = file.files?.[0]; file.value = ''; if (f) photoSheet(f); });
