@@ -2493,6 +2493,11 @@ function meView(full) {
         <p class="fine left">Start clean before sharing the app: removes every message in all channels and private chats. Players, channels, ranks and the tribe bank stay.</p>
         <button class="btn ghost danger" data-reset>🧹 Reset chat history…</button>
       </section>` : ''}
+      <section class="panel form">
+        <h3>❤️ Support Kingdom 500</h3>
+        <p class="fine left">The app and website are free. If you want to help pay for hosting, you can leave a tip on PayPal. It gives no in-game perks.</p>
+        <a class="btn" href="#" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;text-decoration:none">❤️ Support on PayPal</a>
+      </section>
       <section class="panel">
         <button class="btn ghost danger" data-out>Sign out</button>
       </section>
