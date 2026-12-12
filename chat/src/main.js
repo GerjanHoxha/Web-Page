@@ -5,6 +5,7 @@ import { langName, guessLang, langOptions } from './langs.js';
 import * as voice from './voice.js';
 import * as push from './push.js';
 import { startA11y, announce, displayPanelHtml, wireDisplay } from './a11y.js';
+import { RULES, RULES_VERSION } from './rules.js';
 
 // ---------- helpers ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -289,6 +290,7 @@ async function enter() {
     if (!role.exists()) await claimCrown(uid);
     if (!member.exists()) return joinScreen();
     S.me = { uid, ...member.val() };
+    if (!(await agreedToRules(uid))) return rulesScreen();
     startApp();
   } catch (error) {
     console.error(error);
@@ -349,6 +351,55 @@ function joinScreen(note = '') {
       joinScreen(/permission/i.test(error.message) ? 'Enter the kingdom code to join.' : error.message);
     }
   };
+}
+
+// ---------- kingdom rules ----------
+// Shown after signing in until the player ticks "I agree"; again whenever RULES_VERSION goes up.
+// Saved in the database (k5chat/agreed/<uid>) so it follows the player to every device.
+const RULES_KEY = 'k5chat.rulesOk';
+async function agreedToRules(uid) {
+  if (Number(localStorage.getItem(`${RULES_KEY}.${uid}`)) >= RULES_VERSION) return true;
+  try {
+    const snap = await fb.get(ref(`k5chat/agreed/${uid}`));
+    const v = Number(snap.val()?.v ?? snap.val()) || 0;
+    if (v >= RULES_VERSION) { localStorage.setItem(`${RULES_KEY}.${uid}`, String(v)); return true; }
+  } catch { /* database rules not published yet: ask on this device */ }
+  return false;
+}
+const rulesListHtml = () => `<ol class="rules-list">${RULES.map(([icon, title, text]) => `<li><span class="rule-ico" aria-hidden="true">${icon}</span><div><b>${esc(title)}</b><p>${esc(text)}</p></div></li>`).join('')}</ol>`;
+
+function rulesScreen() {
+  app.innerHTML = `<div class="center auth rules-gate"><form class="card auth-card rules-card" novalidate>
+    <div class="auth-logo">${shieldSvg()}</div>
+    <h1 class="brand">Kingdom rules</h1>
+    <p class="sub">${RULES_VERSION > 1 && localStorage.getItem(`${RULES_KEY}.${S.user.uid}`) ? 'The rules were updated. ' : ''}Please read them before you enter Kingdom 500.</p>
+    <div class="rules-scroll" tabindex="0" aria-label="Kingdom rules">${rulesListHtml()}</div>
+    <label class="check rules-agree"><input type="checkbox" name="ok" required> <span>I have read and agree with the kingdom rules</span></label>
+    <p class="msg hidden" role="alert"></p>
+    <button class="btn big" type="submit" disabled>Enter Kingdom 500</button>
+    <button class="link" type="button" data-out>Sign out</button>
+  </form></div>`;
+  const form = $('form', app), btn = $('button[type=submit]', form);
+  form.ok.onchange = () => { btn.disabled = !form.ok.checked; };
+  $('[data-out]', form).onclick = () => fb.signOut(fb.auth);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (!form.ok.checked) return;
+    const uid = S.user.uid;
+    btn.disabled = true; btn.textContent = 'Entering…';
+    try { await fb.set(ref(`k5chat/agreed/${uid}`), { v: RULES_VERSION, ts: fb.serverTimestamp() }); }
+    catch (err) { console.warn('Could not save rules agreement:', err.message); }
+    localStorage.setItem(`${RULES_KEY}.${uid}`, String(RULES_VERSION));
+    startApp();
+  };
+}
+
+// Read them again any time from Me.
+function rulesSheet() {
+  sheet(`<div class="welcome"><span class="welcome-logo">${shieldSvg()}</span><h2>Kingdom rules</h2></div>
+    <div class="welcome-text rules-scroll">${rulesListHtml()}</div>
+    <p class="fine">✅ You agreed to these rules.</p>
+    <div class="row"><button class="btn" data-close>Close</button></div>`);
 }
 
 function bannedScreen(ban) {
@@ -415,7 +466,7 @@ function startApp() {
   });
   listen(`k5chat/chmute/${uid}`, 'chmute', update);
   listen(`k5chat/left/${uid}`, 'left', update);
-  listen(`k5chat/friends/${uid}`, 'friends', update);
+  listen(`k5chat/friends/${uid}`, 'friends', () => { refreshFriendUi(); update(); });
   listen(`k5chat/dmIndex/${uid}`, 'dmIndex', update);
   listen('k5chat/status', 'status', update);
   listen(`k5chat/rate/${uid}`, 'rate');
@@ -1045,13 +1096,24 @@ const buildMentionRe = () => {
   return new RegExp(`@(${names.map(n => esc(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}|everyone)(?![\\p{L}\\p{N}_])`, 'giu');
 };
 
+// Mention names are escaped in the text, so match them against the escaped member names.
+const uidByName = n => Object.entries(S.members).find(([, m]) => esc(m.name || '').toLowerCase() === n.toLowerCase())?.[0] || '';
+// A player's avatar or name in the chat: tap it to open their profile.
+const profBtn = (m, inner, cls = '', hidden = false) => S.members[m.uid]
+  ? `<button type="button" class="prof-btn ${cls}" data-prof="${m.uid}"${hidden ? ' tabindex="-1" aria-hidden="true"' : ` aria-label="Open the profile of ${esc(S.members[m.uid].name)}"`}>${inner}</button>`
+  : inner;
+
 function formatText(text) {
   let h = esc(text);
   h = h.replace(/\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
   const re = MENTION_RE();
   if (re) {
     const mine = esc(S.me?.name || '').toLowerCase();
-    h = h.replace(re, (all, n) => `<span class="mention ${n.toLowerCase() === mine || n.toLowerCase() === 'everyone' ? 'me' : ''}">@${n}</span>`);
+    h = h.replace(re, (all, n) => {
+      const cls = `mention ${n.toLowerCase() === mine || n.toLowerCase() === 'everyone' ? 'me' : ''}`;
+      const uid = n.toLowerCase() === 'everyone' ? '' : uidByName(n);
+      return uid ? `<button type="button" class="${cls} prof-btn" data-prof="${uid}" aria-label="Open the profile of ${n}">@${n}</button>` : `<span class="${cls}">@${n}</span>`;
+    });
   }
   h = h.replace(/(^|[\s(>])@(R[1-5])(?![\p{L}\p{N}_])/gu, (all, pre, r) => `${pre}<span class="mention role nc-r${r[1]} ${rankOf(S.user?.uid) === r ? 'me' : ''}">@${r}</span>`);
   return h;
@@ -1105,15 +1167,15 @@ function renderMsgs() {
         ${m.reply ? quoteHtml(m.reply) : ''}
         ${plain ? '' : `<div class="ann-text"${t.lang ? ` lang="${esc(t.lang)}"` : ''}>${t.html}</div>${t.note ? `<div class="tr-note">${t.note}</div>` : ''}`}
         ${m.gif ? gifHtml(m) : ''}${m.img ? photoHtml(m) : ''}
-        <div class="ann-foot">${avatar(m.name, m.uid, 'xs')}<b class="${nameCls(m.uid)}" style="--h:${hue(m.uid)}">${esc(S.members[m.uid]?.name || m.name)}</b>${badge(m.uid)}<time>${fmtDay(m.ts)} · ${fmtTime(m.ts)}</time></div>
+        <div class="ann-foot">${profBtn(m, `${avatar(m.name, m.uid, 'xs')}<b class="${nameCls(m.uid)}" style="--h:${hue(m.uid)}">${esc(S.members[m.uid]?.name || m.name)}</b>`)}${badge(m.uid)}<time>${fmtDay(m.ts)} · ${fmtTime(m.ts)}</time></div>
         ${rxHtml}</div>${actsHtml}</div>`;
       prev = m;
       continue;
     }
     html += `<div class="msg-row ${grouped ? 'grouped' : ''} ${mentioned ? 'mentioned' : ''} ${m.uid === S.user.uid ? 'mine' : ''}" data-id="${m.id}">
-      ${grouped ? `<span class="t-side">${fmtTime(m.ts)}</span><span class="sr">${esc(S.members[m.uid]?.name || m.name)}, ${fmtTime(m.ts)}:</span>` : avatar(m.name, m.uid)}
+      ${grouped ? `<span class="t-side">${fmtTime(m.ts)}</span><span class="sr">${esc(S.members[m.uid]?.name || m.name)}, ${fmtTime(m.ts)}:</span>` : profBtn(m, avatar(m.name, m.uid), 'av-btn', true)}
       <div class="bubble">
-        ${grouped ? '' : `<div class="who"><b class="${nameCls(m.uid)}" style="--h:${hue(m.uid)}">${esc(S.members[m.uid]?.name || m.name)}</b>${badge(m.uid)}<time>${fmtTime(m.ts)}</time>${S.pins[m.id] ? '<span class="pinned" title="Pinned">📌</span>' : ''}</div>`}
+        ${grouped ? '' : `<div class="who">${profBtn(m, `<b class="${nameCls(m.uid)}" style="--h:${hue(m.uid)}">${esc(S.members[m.uid]?.name || m.name)}</b>`)}${badge(m.uid)}<time>${fmtTime(m.ts)}</time>${S.pins[m.id] ? '<span class="pinned" title="Pinned">📌</span>' : ''}</div>`}
         ${m.reply ? quoteHtml(m.reply) : ''}
         ${m.gif ? gifHtml(m) : ''}${m.img ? photoHtml(m) : ''}${m.poll ? pollHtml(m) : ''}${m.rally ? rallyHtml(m) : ''}${m.game ? gameHtml(m) : ''}${m.help ? helpHtml(m) : ''}
         ${(m.gif && m.text === GIF_TEXT) || (m.img && m.text === PHOTO_TEXT) || m.poll || m.rally || m.game || m.help ? '' : `<div class="text"${t.lang ? ` lang="${esc(t.lang)}"` : ''}>${t.html}</div>${t.note ? `<div class="tr-note">${t.note}</div>` : ''}`}
@@ -1160,6 +1222,8 @@ function wireMsgs(box) {
     }).observe(box);
   }
   box.addEventListener('click', e => {
+    const prof = e.target.closest('[data-prof]');
+    if (prof) return memberSheet(prof.dataset.prof);
     const rx = e.target.closest('[data-rx]');
     if (rx) return toggleReact(rx.dataset.mid, rx.dataset.rx);
     const orig = e.target.closest('[data-orig]');
@@ -1186,7 +1250,7 @@ function wireMsgs(box) {
   let t = null;
   box.addEventListener('touchstart', e => {
     const row = e.target.closest('.msg-row');
-    if (!row || e.touches.length !== 1 || e.target.closest('a, .poll, .rally, .help-acts') || box.classList.contains('gallery')) { t = null; return; }
+    if (!row || e.touches.length !== 1 || e.target.closest('a, [data-prof], .poll, .rally, .help-acts') || box.classList.contains('gallery')) { t = null; return; }
     t = { row, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, mode: null };
     t.timer = setTimeout(() => {
       if (!t || t.mode) return;
@@ -1687,13 +1751,33 @@ function rallyHtml(m) {
 
 // ---------- friends & direct messages (Discord's home) ----------
 const friendState = uid => S.friends[uid] || '';
+const friendBusy = new Set(); // requests on their way, so a double tap can't send two
 async function addFriend(uid) {
-  const me = S.user.uid;
+  const me = S.user.uid, st = friendState(uid), who = S.members[uid]?.name || 'this player';
+  if (uid === me || friendBusy.has(uid)) return;
+  if (st === 'yes') { toast(`You and ${who} are already friends.`); return; }
+  if (st === 'sent') { toast(`You already sent ${who} a friend request.`); return; }
+  if (st === 'got') return acceptFriend(uid);
+  friendBusy.add(uid); refreshFriendUi();
   try {
-    if (friendState(uid) === 'got') return acceptFriend(uid);
     await fb.update(ref('k5chat/friends'), { [`${me}/${uid}`]: 'sent', [`${uid}/${me}`]: 'got' });
-    toast(`Friend request sent to ${S.members[uid]?.name || 'player'}.`);
-  } catch (e) { toast(e.message, true); }
+    toast(`Friend request sent to ${who}.`);
+  } catch (e) {
+    // The database only refuses a new request when the other player already has one on record (they sent you one, or you are already friends).
+    toast(`Couldn't send the request: ${who} already has a friend request or friendship with you on record. Ask them to check Friends.`, true);
+  } finally { friendBusy.delete(uid); refreshFriendUi(); }
+}
+// The friend button on a profile, matching where the two players stand right now.
+const friendBtn = uid => friendBusy.has(uid) ? '<button class="act" disabled>⏳ Sending…</button>'
+  : friendState(uid) === 'yes' ? '<button class="act" data-f="drop">👥 Friends ✓<small>Tap to remove friend</small></button>'
+  : friendState(uid) === 'sent' ? '<button class="act" data-f="drop">⏳ Friend request sent<small>Tap to cancel it</small></button>'
+  : friendState(uid) === 'got' ? '<button class="act" data-f="acc">✅ Accept friend request</button>'
+  : '<button class="act" data-f="add">➕ Add friend</button>';
+// Friends changed (here or on the other player's phone): an open profile updates its button too, so it never offers a request that is already made.
+function refreshFriendUi() {
+  const box = $('.sheet [data-fbox]');
+  if (box) box.innerHTML = friendBtn(box.dataset.fbox);
+  if (S.route.tab === 'dm') update();
 }
 async function acceptFriend(uid) {
   const me = S.user.uid;
@@ -1733,7 +1817,7 @@ function homeView() {
     const q = (S.friendQ || '').toLowerCase();
     const list = people(u => !friendState(u) || friendState(u) === 'got').filter(([, m]) => !q || m.name.toLowerCase().includes(q)).sort((a, b) => a[1].name.localeCompare(b[1].name));
     body = `<input id="fq" class="search" type="search" placeholder="Search players by name" value="${esc(S.friendQ || '')}">
-      <ul class="members">${list.map(([uid, m]) => row(uid, m, `<button class="btn sm" data-add="${uid}">${friendState(uid) === 'got' ? 'Accept' : 'Add friend'}</button>`, isOnline(uid) ? 'Online' : 'Offline')).join('') || '<p class="fine left">No players found.</p>'}</ul>`;
+      <ul class="members">${list.map(([uid, m]) => row(uid, m, `<button class="btn sm" data-add="${uid}" ${friendBusy.has(uid) ? 'disabled' : ''}>${friendBusy.has(uid) ? 'Sending…' : friendState(uid) === 'got' ? 'Accept' : 'Add friend'}</button>`, isOnline(uid) ? 'Online' : 'Offline')).join('') || '<p class="fine left">No players found.</p>'}</ul>`;
   }
   const hadFocus = document.activeElement?.id === 'fq';
   $('#view').innerHTML = `<header class="top"><button class="rail-btn" data-rail aria-label="Channels">☰</button><h1>Friends & messages</h1></header>
@@ -2101,14 +2185,14 @@ function membersView() {
 
 function memberSheet(uid) {
   const m = S.members[uid];
-  if (!m) return;
+  if (!m) { toast('This player is no longer in the chat.'); return; }
   const me = uid === S.user.uid, role = S.roles[uid];
   const canMod = isMod() && !me && role !== 'king' && !shielded(uid) && (isKing() || role !== 'mod');
   const canRole = isKing() && !me && !shielded(uid);
   const s = sheet(`<div class="prof">${avatar(m.name, uid, 'lg')}<div><h2 class="${nameCls(uid)}">${esc(m.name)} ${badge(uid)}</h2><p>${roleName(uid)}${S.ranks[uid] ? ` · ${S.ranks[uid]}` : ''} · ${langName(m.lang)} · <span class="pres">${dot(uid)} ${presenceText(uid)}</span></p>${stOf(uid)?.text ? `<p class="st-big">${esc(stOf(uid).text)}</p>` : ''}</div></div>
     <div class="acts">
       ${!me ? `<a class="act" href="#/c/dm:${uid}">💬 Send a message</a>
-        ${friendState(uid) === 'yes' ? '<button class="act" data-f="drop">👥 Friends ✓ (tap to remove)</button>' : friendState(uid) === 'sent' ? '<button class="act" data-f="drop">⏳ Request sent (tap to cancel)</button>' : friendState(uid) === 'got' ? '<button class="act" data-f="acc">✅ Accept friend request</button>' : '<button class="act" data-f="add">➕ Add friend</button>'}` : ''}
+        <div class="fbox" data-fbox="${uid}">${friendBtn(uid)}</div>` : ''}
       ${isKing() ? `<div class="rank-pick"><span>Rank</span>${RANKS.map(r => `<button class="chip ${S.ranks[uid] === r ? 'on' : ''}" data-rank="${r}">${r}</button>`).join('')}<button class="chip ${!S.ranks[uid] ? 'on' : ''}" data-rank="">None</button></div>` : ''}
       ${canRole ? (role === 'mod' ? '<button class="act" data-a="unmod">Remove moderator</button>' : '<button class="act" data-a="mod">🛡️ Make moderator</button>') : ''}
       ${canRole && role !== 'mod' ? (role === 'officer' ? '<button class="act" data-a="unmod">Remove officer<small>Can no longer see the Officers channel</small></button>' : '<button class="act" data-a="officer">🎖️ Make officer<small>Can see and chat in the Officers channel</small></button>') : ''}
@@ -2117,8 +2201,9 @@ function memberSheet(uid) {
       ${isKing() && !me && !S.bans[uid] ? '<button class="act crown" data-a="crown">👑 Make King<small>Give them the King role. You become a moderator.</small></button>' : ''}
       <button class="act" data-close>Close</button>
     </div>`);
-  $$('[data-f]', s).forEach(b => b.onclick = async () => {
-    const f = b.dataset.f; closeSheet();
+  $('[data-fbox]', s)?.addEventListener('click', async e => {
+    const f = e.target.closest('[data-f]')?.dataset.f;
+    if (!f) return;
     if (f === 'add') await addFriend(uid);
     if (f === 'acc') await acceptFriend(uid);
     if (f === 'drop') await dropFriend(uid);
@@ -2267,6 +2352,7 @@ function meView(full) {
           <option value="all" ${S.me.notify !== 'off' ? 'selected' : ''}>Every message (mute single chats with ⚙️)</option>
           <option value="off" ${S.me.notify === 'off' ? 'selected' : ''}>Nothing</option></select></label>
       </section>
+      <section class="panel"><button class="status-btn" data-krules><span>📜</span><span class="mn"><b>Kingdom rules</b><small>The rules every player agreed to</small></span><span class="chev">›</span></button></section>
       ${displayPanelHtml()}
       ${installHintHtml(true)}
       ${isOwner() && !isKing() ? `<section class="panel form">
@@ -2289,6 +2375,7 @@ function meView(full) {
     </div>`;
   const v = $('#view');
   $('[data-status]', v).onclick = statusSheet;
+  $('[data-krules]', v).onclick = rulesSheet;
   $('[data-reset]', v)?.addEventListener('click', resetSheet);
   $('[data-crownback]', v)?.addEventListener('click', e => takeCrownBack(e.currentTarget));
   wireDisplay(v);
