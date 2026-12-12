@@ -27,5 +27,6 @@ The site uses Firebase Realtime Database for shared site content and Firebase Au
 
 ## Access
 
+- Co-admins: the owner (the `REPLACE_WITH_ADMIN_UID` account) can open the 🛡️ Admins tab in the admin panel, type a short admin name (for example `admin`) and a password, and click Create login & make admin. The site creates a Firebase Auth account `<name>@council.kingdom500.app` and adds its UID to `siteAdmins/<uid>`. Friends then type the admin name and password in the same login boxes. The rules give `siteAdmins` the same rights as the owner on the website paths (`siteData`, `chat/messages`, `applications`, `rosterJoins`, `rosterJoinKeys`, `opinions`, `kingdomPlayers`) but not on the chat app (`k5chat`). Only the owner can read or change `siteAdmins`, so a co-admin can't add or remove admins or lock the owner out. Removing a co-admin takes effect at once. Passwords are never stored in the site code.
 - The admin panel signs in with a Firebase email and password. Players use email and password too, so after signing in the admin panel checks that the account can read `applications` (admin only) and signs anyone else out.
 - The Apply form has no code: anyone can send a request. The Firebase rules only let visitors add requests, not read, change or delete them.

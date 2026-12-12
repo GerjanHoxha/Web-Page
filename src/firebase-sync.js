@@ -56,7 +56,7 @@ const sdkReady = (async () => {
     ]);
     const app = appMod.initializeApp(firebaseConfig);
     await startAppCheck(app);
-    fb = { ...authMod, ...dbMod, auth: authMod.getAuth(app) };
+    fb = { ...authMod, ...dbMod, auth: authMod.getAuth(app), initializeApp: appMod.initializeApp, deleteApp: appMod.deleteApp };
     db = dbMod.getDatabase(app);
     return true;
   } catch (error) {
@@ -94,26 +94,84 @@ async function ensureUser() {
   }
 }
 
+// Co-admins sign in with a short login name such as "admin" instead of an email. The name is turned
+// into an email on a domain that no real person uses, so it never clashes with a player's or chat account.
+// The password is never kept in the site code: it lives only in Firebase Authentication.
+const ADMIN_LOGIN_DOMAIN = 'council.kingdom500.app';
+const loginName = value => String(value || '').trim().toLowerCase();
+const isLoginName = value => /^[a-z0-9._-]{2,30}$/.test(loginName(value));
+const loginEmail = value => (String(value || '').includes('@') ? String(value).trim() : `${loginName(value)}@${ADMIN_LOGIN_DOMAIN}`);
+
 window.firebaseAuth = {
   ready: authReady,
-  // Admin login: real Firebase email + password.
+  // Admin login: the owner's Firebase email + password, or a co-admin's login name + password.
   login: async (email, password) => {
     if (!(await sdkReady)) throw Object.assign(new Error('Firebase is unavailable.'), { code: 'k500/unavailable' });
-    await fb.signInWithEmailAndPassword(fb.auth, email, password);
-    // Players also sign in with email and password, so check that this account is the admin:
-    // only the admin may read applications. Anyone else is signed out again.
+    await fb.signInWithEmailAndPassword(fb.auth, loginEmail(email), password);
+    // Players also sign in with email and password, so check that this account is an admin:
+    // only the owner and the co-admins in siteAdmins may read applications. Anyone else is signed out again.
     try {
       await fb.get(fb.query(fb.ref(db, 'applications'), fb.limitToFirst(1)));
     } catch (error) {
       await fb.signOut(fb.auth);
       await fb.signInAnonymously(fb.auth).catch(() => {});
-      throw Object.assign(new Error('This account is not the admin.'), { code: 'k500/not-admin', cause: error });
+      throw Object.assign(new Error('This account is not an admin.'), { code: 'k500/not-admin', cause: error });
     }
   },
   logout: async () => {
     if (!(await sdkReady)) return;
     await fb.signOut(fb.auth);
     await fb.signInAnonymously(fb.auth);
+  }
+};
+
+// ---- Co-admins: siteAdmins/<uid> = { name, ts }. Only the owner can read or change this list (see the rules),
+// so a co-admin can never add admins, remove anyone, or lock the owner out. ----
+window.firebaseAdmins = {
+  isLoginName,
+  // The list of co-admins, or null when the signed-in account is not the owner.
+  list: async () => {
+    await ensureUser();
+    try {
+      const snap = await fb.get(fb.ref(db, 'siteAdmins'));
+      const list = [];
+      snap.forEach(child => { list.push({ uid: child.key, ...child.val() }); });
+      return list.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    } catch (error) {
+      if (error?.code === 'PERMISSION_DENIED' || /permission/i.test(error?.message || '')) return null;
+      throw error;
+    }
+  },
+  // Creates the login (or reuses it when it already exists and the password matches) and gives it admin rights.
+  // A separate, throwaway Firebase app does the sign-up so the owner stays signed in.
+  add: async (name, password) => {
+    await ensureUser();
+    const clean = loginName(name);
+    if (!isLoginName(clean)) throw Object.assign(new Error('Bad login name.'), { code: 'k500/bad-name' });
+    const app = fb.initializeApp(firebaseConfig, `k500-coadmin-${Date.now()}`);
+    try {
+      await startAppCheck(app);
+      const auth = fb.initializeAuth(app, { persistence: fb.inMemoryPersistence });
+      let cred;
+      try {
+        cred = await fb.createUserWithEmailAndPassword(auth, loginEmail(clean), password);
+      } catch (error) {
+        if (error?.code !== 'auth/email-already-in-use') throw error;
+        cred = await fb.signInWithEmailAndPassword(auth, loginEmail(clean), password)
+          .catch(() => { throw Object.assign(new Error('Login exists with another password.'), { code: 'k500/name-taken' }); });
+      }
+      const uid = cred.user.uid;
+      await fb.signOut(auth).catch(() => {});
+      await fb.set(fb.ref(db, `siteAdmins/${uid}`), { name: clean, ts: fb.serverTimestamp() });
+      return { uid, name: clean };
+    } finally {
+      fb.deleteApp(app).catch(() => {});
+    }
+  },
+  // Takes admin rights away at once. The login itself stays in Firebase Authentication but can no longer change anything.
+  remove: async (uid) => {
+    await ensureUser();
+    await fb.remove(fb.ref(db, `siteAdmins/${uid}`));
   }
 };
 

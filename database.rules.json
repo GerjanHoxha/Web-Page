@@ -2,7 +2,7 @@
   "rules": {
     "siteData": {
       ".read": true,
-      ".write": "auth != null && auth.uid === 'REPLACE_WITH_ADMIN_UID'"
+      ".write": "auth != null && (auth.uid === 'REPLACE_WITH_ADMIN_UID' || root.child('siteAdmins/' + auth.uid).exists())"
     },
     "chat": {
       "messages": {
@@ -11,7 +11,7 @@
           "ts"
         ],
         "$id": {
-          ".write": "auth != null && (!data.exists() || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
+          ".write": "auth != null && (!data.exists() || (auth.uid === 'REPLACE_WITH_ADMIN_UID' || root.child('siteAdmins/' + auth.uid).exists()))",
           ".validate": "newData.hasChildren(['nick', 'text', 'ts', 'uid']) && newData.child('uid').val() === auth.uid && newData.child('ts').val() === now",
           "nick": {
             ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16"
@@ -32,9 +32,9 @@
       }
     },
     "applications": {
-      ".read": "auth != null && auth.uid === 'REPLACE_WITH_ADMIN_UID'",
+      ".read": "auth != null && (auth.uid === 'REPLACE_WITH_ADMIN_UID' || root.child('siteAdmins/' + auth.uid).exists())",
       "$id": {
-        ".write": "auth != null && (!data.exists() || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
+        ".write": "auth != null && (!data.exists() || (auth.uid === 'REPLACE_WITH_ADMIN_UID' || root.child('siteAdmins/' + auth.uid).exists()))",
         ".validate": "newData.hasChildren(['name', 'currentKingdom', 'ts'])",
         "name": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
@@ -65,8 +65,8 @@
     "rosterJoins": {
       ".read": true,
       "$uid": {
-        ".write": "auth != null && (auth.uid === $uid || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
-        ".validate": "newData.hasChildren(['name', 'rank', 'power', 'ts']) && (auth.uid === 'REPLACE_WITH_ADMIN_UID' || newData.parent().parent().child('rosterJoinKeys').child($uid).exists())",
+        ".write": "auth != null && (auth.uid === $uid || (auth.uid === 'REPLACE_WITH_ADMIN_UID' || root.child('siteAdmins/' + auth.uid).exists()))",
+        ".validate": "newData.hasChildren(['name', 'rank', 'power', 'ts']) && ((auth.uid === 'REPLACE_WITH_ADMIN_UID' || root.child('siteAdmins/' + auth.uid).exists()) || newData.parent().parent().child('rosterJoinKeys').child($uid).exists())",
         "name": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
         },
@@ -77,7 +77,7 @@
           ".validate": "newData.isNumber() && newData.val() >= 0"
         },
         "ts": {
-          ".validate": "newData.val() === now || (newData.isNumber() && auth.uid === 'REPLACE_WITH_ADMIN_UID')"
+          ".validate": "newData.val() === now || (newData.isNumber() && (auth.uid === 'REPLACE_WITH_ADMIN_UID' || root.child('siteAdmins/' + auth.uid).exists()))"
         },
         "$other": {
           ".validate": false
@@ -86,7 +86,7 @@
     },
     "rosterJoinKeys": {
       "$uid": {
-        ".write": "auth != null && (auth.uid === $uid || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
+        ".write": "auth != null && (auth.uid === $uid || (auth.uid === 'REPLACE_WITH_ADMIN_UID' || root.child('siteAdmins/' + auth.uid).exists()))",
         ".validate": "newData.val() === 'REPLACE_WITH_KINGDOM_CODE'"
       }
     },
@@ -119,7 +119,7 @@
         ],
         ".validate": "$slot.matches(/^[0-7]$/)",
         "$id": {
-          ".write": "auth != null && (!data.exists() || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
+          ".write": "auth != null && (!data.exists() || (auth.uid === 'REPLACE_WITH_ADMIN_UID' || root.child('siteAdmins/' + auth.uid).exists()))",
           ".validate": "newData.hasChildren(['nick', 'text', 'ts', 'uid']) && newData.child('uid').val() === auth.uid && newData.child('ts').val() === now",
           "nick": {
             ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16"
@@ -142,8 +142,8 @@
     "kingdomPlayers": {
       ".read": true,
       "$uid": {
-        ".write": "auth != null && ((auth.uid === $uid && auth.provider !== 'anonymous') || auth.uid === 'REPLACE_WITH_ADMIN_UID')",
-        ".validate": "newData.hasChildren(['name', 'rank', 'comment', 'photo', 'ts']) && (auth.uid === 'REPLACE_WITH_ADMIN_UID' || newData.parent().parent().child('rosterJoinKeys').child($uid).exists())",
+        ".write": "auth != null && ((auth.uid === $uid && auth.provider !== 'anonymous') || (auth.uid === 'REPLACE_WITH_ADMIN_UID' || root.child('siteAdmins/' + auth.uid).exists()))",
+        ".validate": "newData.hasChildren(['name', 'rank', 'comment', 'photo', 'ts']) && ((auth.uid === 'REPLACE_WITH_ADMIN_UID' || root.child('siteAdmins/' + auth.uid).exists()) || newData.parent().parent().child('rosterJoinKeys').child($uid).exists())",
         "name": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
         },
@@ -1040,6 +1040,22 @@
           "$other": {
             ".validate": false
           }
+        }
+      }
+    },
+    "siteAdmins": {
+      ".read": "auth != null && auth.uid === 'REPLACE_WITH_ADMIN_UID'",
+      "$uid": {
+        ".write": "auth != null && auth.uid === 'REPLACE_WITH_ADMIN_UID' && $uid !== 'REPLACE_WITH_ADMIN_UID'",
+        ".validate": "newData.hasChildren(['name', 'ts'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9._-]{2,30}$/)"
+        },
+        "ts": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
         }
       }
     }

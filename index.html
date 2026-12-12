@@ -68,11 +68,11 @@
       <button class="modal-close-btn" id="admin-close" type="button" aria-label="Close">&times;</button>
       <div class="modal-header">
         <h2>Council Hall</h2>
-        <p class="modal-sub">Sign in with your council account to update kingdom info and download logs.</p>
+        <p class="modal-sub">Sign in with your council email, or with the admin name the owner gave you, to update kingdom info and download logs.</p>
       </div>
 
       <div id="admin-auth-box" class="admin-form-box">
-        <input type="email" id="admin-email" placeholder="Council email" autocomplete="username">
+        <input type="text" id="admin-email" placeholder="Council email or admin name" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email">
         <input type="password" id="admin-passcode" placeholder="Password" autocomplete="current-password">
         <button class="btn-primary-block" id="admin-login-btn" type="button">Unlock Council Panel</button>
         <p id="admin-auth-err" class="err-text" style="display:none;"></p>
@@ -88,6 +88,7 @@
           <button class="admin-tab-btn" data-tab="cms-gallery" type="button">🖼️ Gallery</button>
           <button class="admin-tab-btn" data-tab="cms-extras" type="button">🎁 Codes &amp; Links</button>
           <button class="admin-tab-btn" data-tab="cms-opinions" type="button">📌 Opinions</button>
+          <button class="admin-tab-btn" data-tab="cms-admins" id="admins-tab-btn" type="button" hidden>🛡️ Admins</button>
         </div>
 
         <div id="cms-stats" class="cms-tab-content active">
@@ -170,6 +171,19 @@
           <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:12px;">Notes players pinned on the Council page, newest first. Each leader shows the latest 12.</p>
           <button class="btn-outline-sm" id="refresh-opinions-btn" type="button">Refresh</button>
           <div id="opinions-admin-list" style="margin-top:12px"></div>
+        </div>
+
+        <div id="cms-admins" class="cms-tab-content">
+          <h3>Co-Admins</h3>
+          <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:12px;">Give friends their own login so you never share your email and password. They type the admin name and password in the same login boxes you use. Co-admins can edit the site, but only you see this tab: they can't add or remove admins, or lock you out.</p>
+          <div class="form-row">
+            <div class="form-group"><label for="coadmin-name">Admin name</label><input type="text" id="coadmin-name" value="admin" maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+            <div class="form-group"><label for="coadmin-pass">Password (6+ characters)</label><input type="password" id="coadmin-pass" autocomplete="new-password"></div>
+          </div>
+          <button class="btn-gold-sm" id="coadmin-add-btn" type="button">Create login &amp; make admin</button>
+          <p id="coadmin-msg" style="font-size:0.85rem; margin-top:10px;" role="status"></p>
+          <h3 style="margin-top:22px">Current co-admins</h3>
+          <div id="coadmin-list" style="margin-top:8px"></div>
         </div>
 
         <div id="cms-extras" class="cms-tab-content">

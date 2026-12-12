@@ -77,6 +77,11 @@ export class AdminEngine {
     document.getElementById('kp-admin-photo')?.addEventListener('change', e => { this._kpPickPhoto(e.target.files?.[0]); e.target.value = ''; });
     document.getElementById('export-csv-btn')?.addEventListener('click', () => this._exportCSV());
     document.getElementById('clear-feed-btn')?.addEventListener('click', () => this._clearActivityFeed());
+    document.getElementById('coadmin-add-btn')?.addEventListener('click', () => this._addCoAdmin());
+    document.getElementById('coadmin-list')?.addEventListener('click', e => {
+      const b = e.target.closest('[data-del-admin]');
+      if (b) this._removeCoAdmin(b.dataset.delAdmin, b.dataset.name);
+    });
   }
 
   openModal() {
@@ -111,6 +116,7 @@ export class AdminEngine {
     this._loadKingdomPlayers();
     this._loadDuty();
     this._loadActivityFeed();
+    this._loadCoAdmins();
     window.dispatchEvent(new CustomEvent('firebase-data-updated', { detail: { section: 'activityFeed' } }));
   }
 
@@ -127,12 +133,84 @@ export class AdminEngine {
         this.errTxt.textContent = code === 'k500/unavailable' || code === 'auth/network-request-failed'
           ? '❌ Could not reach the sign-in service. Check your connection and try again.'
           : code === 'k500/not-admin'
-            ? '❌ This is a player account, not the council admin.'
+            ? '❌ This account is not a council admin.'
           : code === 'auth/too-many-requests'
             ? '❌ Too many attempts. Please wait a few minutes and try again.'
-            : '❌ Wrong email or password.';
+            : '❌ Wrong email, admin name or password.';
       }
     }
+  }
+
+  // ---- Co-admins (owner only: the list read fails for anyone else, so the tab stays hidden) ----
+  async _loadCoAdmins() {
+    const tab = document.getElementById('admins-tab-btn');
+    let list = null;
+    try { list = await window.firebaseAdmins?.list(); } catch (error) { console.warn('[Kingdom 500] co-admin list failed', error); }
+    if (tab) tab.hidden = list === null;
+    if (list === null) {
+      if (document.getElementById('cms-admins')?.classList.contains('active')) document.querySelector('.admin-tab-btn')?.click();
+      return;
+    }
+    const box = document.getElementById('coadmin-list');
+    if (!box) return;
+    box.innerHTML = list.length
+      ? list.map(a => `<div class="admin-row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.08)">
+          <span><strong>${esc(a.name)}</strong> <span style="color:var(--text-muted);font-size:0.8rem">added ${a.ts ? esc(new Date(a.ts).toLocaleDateString()) : ''}</span></span>
+          <button class="btn-outline-sm" type="button" data-del-admin="${esc(a.uid)}" data-name="${esc(a.name)}">Remove</button>
+        </div>`).join('')
+      : '<p style="color:var(--text-muted);font-size:0.85rem">No co-admins yet. Only you can sign in.</p>';
+  }
+
+  _coAdminMsg(text, ok) {
+    const el = document.getElementById('coadmin-msg');
+    if (!el) return;
+    el.textContent = text;
+    el.style.color = ok ? 'var(--gold, #d4af37)' : '#ff7b7b';
+  }
+
+  async _addCoAdmin() {
+    this.audio?.playClick();
+    const nameIn = document.getElementById('coadmin-name');
+    const passIn = document.getElementById('coadmin-pass');
+    const btn = document.getElementById('coadmin-add-btn');
+    const name = (nameIn?.value || '').trim().toLowerCase();
+    const pass = passIn?.value || '';
+    if (!window.firebaseAdmins?.isLoginName(name)) { this._coAdminMsg('❌ Use 2–30 letters, numbers, dots, dashes or underscores, with no spaces or @.', false); return; }
+    if (pass.length < 6) { this._coAdminMsg('❌ The password needs at least 6 characters.', false); return; }
+    if (btn) btn.disabled = true;
+    this._coAdminMsg('Creating the login…', true);
+    try {
+      await window.firebaseAdmins.add(name, pass);
+      if (passIn) passIn.value = '';
+      this._coAdminMsg(`✅ "${name}" can now sign in with that password.`, true);
+      this._loadCoAdmins();
+    } catch (error) {
+      const code = error?.code || '';
+      this._coAdminMsg(code === 'k500/name-taken'
+        ? '❌ That admin name already exists with a different password. Pick another name.'
+        : code === 'auth/weak-password' || code === 'auth/password-does-not-meet-requirements'
+          ? '❌ Firebase says the password is too weak. Try a longer one.'
+        : code === 'auth/operation-not-allowed'
+          ? '❌ Email/Password sign-in is turned off in Firebase Authentication.'
+        : /permission/i.test(error?.message || '')
+          ? '❌ The database rules don\'t allow this yet. Paste the new rules in Firebase first.'
+          : '❌ Could not add the admin. Check your connection and try again.', false);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async _removeCoAdmin(uid, name) {
+    this.audio?.playClick();
+    if (!uid) return;
+    if (!(await this._confirm(`Remove "${name}" as admin? They won't be able to change the site any more.`, 'Yes, remove'))) return;
+    try {
+      await window.firebaseAdmins.remove(uid);
+      this._coAdminMsg(`✅ "${name}" is no longer an admin.`, true);
+    } catch (error) {
+      this._coAdminMsg('❌ Could not remove that admin. Try again.', false);
+    }
+    this._loadCoAdmins();
   }
 
   _loadStats() {
