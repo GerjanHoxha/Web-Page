@@ -1837,11 +1837,7 @@ function homeView() {
     const q = (S.friendQ || '').toLowerCase();
     const list = people(u => !friendState(u) || friendState(u) === 'got').filter(([, m]) => !q || m.name.toLowerCase().includes(q)).sort((a, b) => a[1].name.localeCompare(b[1].name));
     body = `<input id="fq" class="search" type="search" placeholder="Search players by name" value="${esc(S.friendQ || '')}">
-<<<<<<< Updated upstream
-      <ul class="members">${list.map(([uid, m]) => row(uid, m, `<button class="btn sm" data-add="${uid}" ${friendBusy.has(uid) ? 'disabled' : ''}>${friendBusy.has(uid) ? 'Sending…' : friendState(uid) === 'got' ? 'Accept' : 'Add friend'}</button>`, isOnline(uid) ? 'Online' : 'Offline')).join('') || '<p class="fine left">No players found.</p>'}</ul>`;
-=======
-      <ul class="members">${list.map(([uid, m]) => row(uid, m, `<button class="btn sm" data-add="${uid}">${friendState(uid) === 'got' ? 'Accept' : 'Add friend'}</button>`, isOnline(uid) ? 'Online' : lastSeenText(uid))).join('') || '<p class="fine left">No players found.</p>'}</ul>`;
->>>>>>> Stashed changes
+      <ul class="members">${list.map(([uid, m]) => row(uid, m, `<button class="btn sm" data-add="${uid}" ${friendBusy.has(uid) ? 'disabled' : ''}>${friendBusy.has(uid) ? 'Sending…' : friendState(uid) === 'got' ? 'Accept' : 'Add friend'}</button>`, isOnline(uid) ? 'Online' : lastSeenText(uid))).join('') || '<p class="fine left">No players found.</p>'}</ul>`;
   }
   const hadFocus = document.activeElement?.id === 'fq';
   $('#view').innerHTML = `<header class="top"><button class="rail-btn" data-rail aria-label="Channels">☰</button><h1>Friends & messages</h1></header>
