@@ -16,6 +16,8 @@ import { renderOpinions, initOpinions } from './opinions.js';
 import { renderToolCard, initToolCard } from './tool-card.js';
 import { renderValhalla, initValhalla, setValhallaView } from './valhalla/valhalla.js';
 import { initInstallApp } from './install-app.js';
+import { startDonateBubble } from './donate-bubble.js';
+startDonateBubble();
 import { renderKingdomPlayers, initKingdomPlayers, stopKingdomPlayers } from './kingdom-players.js';
 import { renderFeatures, renderExtrasShells, fillExtras, renderCommunityLinks } from './extras.js';
 

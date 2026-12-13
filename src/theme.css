@@ -755,3 +755,6 @@ input::placeholder, textarea::placeholder { color: #8f7d62; }
 .codes-modal-list .gift-code { overflow-wrap: anywhere; }
 .codes-modal-list .code-reward { grid-column: 1; grid-row: 2; }
 .codes-modal-list .copy-code { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+
+/* Floating ❤ support bubble: bottom-left, away from the sound button on the right. */
+:root { --donate-left: calc(18px + env(safe-area-inset-left, 0px)); --donate-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }

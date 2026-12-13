@@ -6,6 +6,7 @@ import * as voice from './voice.js';
 import * as push from './push.js';
 import { startA11y, announce, displayPanelHtml, wireDisplay } from './a11y.js';
 import { RULES, RULES_VERSION } from './rules.js';
+import { startDonateBubble } from '../../src/donate-bubble.js';
 
 // ---------- helpers ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -13,6 +14,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const app = document.getElementById('app');
 startA11y();
+startDonateBubble();
 
 // iPhone: keep the app pinned to the screen. Safari can still pinch-zoom an installed app and slide
 // the whole page up under the camera when the keyboard opens or a swipe drags it, so:
